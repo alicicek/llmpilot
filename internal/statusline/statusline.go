@@ -59,13 +59,22 @@ type SegmentConfig struct {
 // ConfigPath is where the config lives under one llmpilot home.
 func ConfigPath(home string) string { return filepath.Join(home, "statusline.json") }
 
-// Default is the zero-config line: the classic statusline exactly. Flex is
-// OFF here by construction — the classic line never collapsed, so the
-// anchor "zero-config == classic line byte-exact" must hold at EVERY
-// terminal width (verifier P1, 2026-07-11: full-minus-40 was silently
-// dropping the account head at COLUMNS=80). Width-aware collapse stays
-// opt-in for customized lines.
+// Default is the zero-config line: the glance — the daemon's five-state
+// answer, at most 40 columns, in the same words as the menu bar. Flex is
+// OFF: the glance is already short, and collapsing it would drop the one
+// thing the line is for.
 func Default() Config {
+	return Config{
+		Version:  ConfigVersion,
+		Preset:   "glance",
+		Flex:     FlexOff,
+		Segments: []SegmentConfig{{ID: "glance"}},
+	}
+}
+
+// Classic is the pre-glance line: the account head plus every limit —
+// [acct 2/4 | rin@…] 5h:86%(16:56) wk:37% — kept as a preset.
+func Classic() Config {
 	return Config{
 		Version:  ConfigVersion,
 		Preset:   "runway",
@@ -149,7 +158,7 @@ func Migrate(raw Config) Config {
 	if contentSegments(out.Segments) == 0 {
 		out.Segments = Default().Segments
 		if out.Preset == "" {
-			out.Preset = "runway"
+			out.Preset = "glance"
 		}
 	}
 	return out
@@ -253,14 +262,17 @@ type Preset struct {
 	Config Config `json:"config"`
 }
 
-// Built-in presets; `dev` is the promoted default, `runway` is the
-// zero-config layout. "runway" ships as the zero-config default — that is
-// anchor-pinned to the classic line, independent of the choice.
+// Built-in presets; "glance" is the zero-config default, "runway" the
+// classic line it replaced.
 func Presets() []Preset {
 	return []Preset{
 		{
-			ID: "runway", Name: "Runway", Desc: "account head + usage buckets — the classic line",
+			ID: "glance", Name: "Glance", Desc: "where you stand and what's next — rin → theo ≈ 15:32",
 			Config: Default(),
+		},
+		{
+			ID: "runway", Name: "Classic", Desc: "account and every limit — [acct 2/4 | rin@…] 5h:86%(16:56) wk:37%",
+			Config: Classic(),
 		},
 		{
 			ID: "pilot", Name: "Pilot", Desc: "runway plus the daemon-backed fleet: burn wall, next switch, autopilot state",

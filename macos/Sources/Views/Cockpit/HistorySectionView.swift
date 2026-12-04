@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Native port of web/src/shell/History.tsx (the collapsible section shell)
+// Native port of web/src/shell/History.tsx (the section shell, always open)
 // + web/src/history/Charts.tsx (the orchestrator: filter state, fetch
 // lifecycle, filteredCells derivation). The five chart cards + heatmap +
 // table twin live in HistoryCards.swift/HistoryCardsMore.swift; shared card
@@ -302,20 +302,15 @@ private struct HistoryBurnTaskKey: Equatable {
 struct HistorySectionView: View {
     /// Charts.tsx:24 / BurnRate.tsx:93-98 — the ONLY failure copy either
     /// surface shows, whatever the underlying error said.
-    static let unavailableCopy = "History unavailable — daemon too old or still indexing."
+    static let unavailableCopy = "History isn't ready yet — it shows once llmpilot has read your Claude Code logs."
 
     @ObservedObject var model: HistorySectionModel
     let state: DaemonState
+    /// The week's record and measured points — the track record strip.
+    var week: WeekDoc? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var open: Bool
-
-    init(model: HistorySectionModel, state: DaemonState, defaultOpen: Bool = false) {
-        self.model = model
-        self.state = state
-        _open = State(initialValue: defaultOpen)
-    }
 
     private var dark: Bool { colorScheme == .dark }
     private var cockpit: CockpitViewModel { model.cockpit }
@@ -344,52 +339,39 @@ struct HistorySectionView: View {
         HistoryDerivation.accountsCaption(selectedCount: selected.count, totalCount: accountOptions.count)
     }
 
-    /// Loads gate on `open` (History.tsx mounts <Charts> only when the
-    /// disclosure is expanded — a collapsed section must not trigger the
-    /// analytics JSONL re-index); `open` rides both task ids so expanding
-    /// fires the first load.
+    /// Always shown, never collapsed: the section loads as soon as it is on
+    /// screen. Hiding it is the Settings toggle's job (`showHistory`), which
+    /// unmounts the view and so skips this view's analytics fetch.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if open {
-                sectionBody
-            }
+            sectionBody
         }
-        .task(id: open ? model.range : nil) {
-            guard open else { return }
+        .task(id: model.range) {
             await model.loadAnalyticsIfNeeded()
         }
-        .task(id: open ? HistoryBurnTaskKey(range: model.range, accountID: state.activeID) : nil) {
-            guard open, let id = state.activeID else { return }
+        .task(id: HistoryBurnTaskKey(range: model.range, accountID: state.activeID)) {
+            guard let id = state.activeID else { return }
             await model.loadBurnSamples(activeAccountID: id)
         }
     }
 
-    // History.tsx lines 15-23.
     private var header: some View {
-        Button(action: { open.toggle() }) {
-            HStack(spacing: 8) {
-                Text(open ? "▼" : "▶")
-                    .font(.system(size: 9))
-                Text("History")
-                    .font(.system(size: 11.5, weight: .semibold))
-            }
+        Text("History")
+            .font(.system(size: 11.5, weight: .semibold))
             .foregroundColor(CockpitTheme.sec)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .top) { Divider().overlay(CockpitTheme.hair) }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("History")
-        .accessibilityValue(open ? "expanded" : "collapsed")
+            .overlay(alignment: .top) { Divider().overlay(CockpitTheme.hair) }
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
     private var sectionBody: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // History opens with the track record (design v2).
+            TrackRecordStrip(doc: week, cells: cockpit.analytics?.cells ?? [])
             HistoryFiltersRow(
                 range: model.range,
                 onRangeChange: { model.range = $0 },
@@ -406,7 +388,7 @@ struct HistorySectionView: View {
                 .padding(.bottom, 4)
 
             if cockpit.analytics == nil, cockpit.analyticsError == nil {
-                // Only before anything ever loaded: later opens show the
+                // Only before anything ever loaded: later loads show the
                 // last cards at once (CockpitViewModel keeps every range).
                 HistorySkeleton()
                     .transition(.opacity)
@@ -590,10 +572,10 @@ private func makeHistoryPreview() -> HistorySectionView {
 
     let cockpit = CockpitViewModel(api: api)
     let model = HistorySectionModel(cockpit: cockpit)
-    return HistorySectionView(model: model, state: state, defaultOpen: true)
+    return HistorySectionView(model: model, state: state)
 }
 
-#Preview("History — open") {
+#Preview("History") {
     makeHistoryPreview()
         .frame(width: 900)
 }

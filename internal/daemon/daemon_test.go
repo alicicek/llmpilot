@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -337,5 +339,86 @@ func TestStateCarriesTheRunningVersion(t *testing.T) {
 	}
 	if !strings.Contains(string(b), `"version":"1.2.0"`) {
 		t.Errorf("version missing from the wire payload: %s", b)
+	}
+}
+
+// Credit spending rides /v1/state per account and stays in memory: nothing
+// about money is ever written under the store home.
+func TestSpendIsServedButNeverWritten(t *testing.T) {
+	st := testStore(t)
+	if err := st.SaveSnapshot(&store.UsageSnapshot{AccountID: "a", AsOf: time.Now().UTC(),
+		Buckets: []store.Bucket{{Kind: "weekly_all", Percent: 40}}}); err != nil {
+		t.Fatal(err)
+	}
+	d := &Daemon{Store: st}
+	limit := 50.0
+	d.NoteSpend("a", &store.Spend{Enabled: true, Used: 4.2, Limit: &limit, Currency: "GBP"})
+	s, err := d.State(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *store.Spend
+	for _, a := range s.Accounts {
+		if a.ID == "a" {
+			got = a.Spend
+		}
+		if a.ID == "b" && a.Spend != nil {
+			t.Errorf("b never reported spend: %+v", a.Spend)
+		}
+	}
+	if got == nil || !got.Enabled || got.Used != 4.2 || got.Currency != "GBP" || got.Limit == nil || *got.Limit != 50 {
+		t.Fatalf("spend = %+v", got)
+	}
+	err = filepath.WalkDir(st.Home(), func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		b, _ := os.ReadFile(p)
+		// The currency code and the spend keys appear nowhere else; a bare
+		// "4.2" would match timestamps' fractional seconds.
+		if strings.Contains(string(b), "GBP") || strings.Contains(string(b), `"currency"`) {
+			t.Errorf("%s holds spend: %s", p, b)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A poll whose document has no spend clears the figure, never keeps a
+	// stale one.
+	d.NoteSpend("a", nil)
+	s, _ = d.State(context.Background())
+	for _, a := range s.Accounts {
+		if a.Spend != nil {
+			t.Errorf("%s still shows spend %+v", a.ID, a.Spend)
+		}
+	}
+}
+
+// Every API answer says no-store: the app's HTTP cache must never keep a
+// /v1/state body (names, limits, credit spending) on disk — refused or not.
+func TestAPIAnswersAreNeverCached(t *testing.T) {
+	d := &Daemon{Store: testStore(t)}
+	d.NoteSpend("a", &store.Spend{Enabled: true, Used: 4.2, Currency: "GBP"})
+	srv := httptest.NewServer(withToken(d))
+	defer srv.Close()
+	for _, path := range []string{"/v1/state", "/v1/week", "/v1/no-such-route"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s: Cache-Control = %q, want no-store", path, got)
+		}
+	}
+	// Unauthenticated refusals too.
+	resp, err := http.Get(httptest.NewServer(d.Handler()).URL + "/v1/state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("refused /v1/state: Cache-Control = %q", resp.Header.Get("Cache-Control"))
 	}
 }

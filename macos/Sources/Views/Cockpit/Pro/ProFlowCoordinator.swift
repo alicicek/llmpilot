@@ -69,7 +69,9 @@ enum ProFlowLogic {
     static func caughtThisWeek(events: [DaemonEvent], now: Date) -> Int {
         let cutoff = now.addingTimeInterval(-7 * 86_400)
         return events.filter { e in
-            (e.kind == "switch" || e.kind == "rotate") && e.at > cutoff
+            // "autoswitch" is the daemon's event for an autopilot switch;
+            // "switch"/"rotate" are kept for logs from older daemons.
+            (e.kind == "autoswitch" || e.kind == "switch" || e.kind == "rotate") && e.at > cutoff
         }.count
     }
 

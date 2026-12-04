@@ -1,82 +1,76 @@
 <!doctype html>
+<!-- The social card (public/og.jpg, 1200×630). Serve the site folder,
+     screenshot this page at 1200×630 and save it as a JPEG:
+       python3 -m http.server 4392   →   http://127.0.0.1:4392/scripts/og-card.html -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <style>
-      :root {
-        --win: #1e1e21;
-        --panel: #232327;
-        --hair: rgba(255, 255, 255, 0.1);
-        --text: #f2f2f4;
-        --sec: #a8a8af;
-        --ter: #8a8a91;
-        --accent: #0a84ff;
-        --green: #30d158;
-        --amber: #ffab3d;
-        --graydot: #6f6f76;
+      @font-face {
+        font-family: "Inter";
+        font-weight: 100 900;
+        src: url("../public/fonts/inter-latin.woff2") format("woff2-variations");
       }
       * { margin: 0; box-sizing: border-box; }
       body {
+        position: relative;
         width: 1200px;
         height: 630px;
-        background: var(--win);
-        color: var(--text);
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text",
-          "Helvetica Neue", system-ui, sans-serif;
-        font-variant-numeric: tabular-nums;
-        padding: 72px;
+        overflow: hidden;
+        background: #f7f5f1;
+        color: #000;
+        font-family: "Inter", system-ui, sans-serif;
+        font-feature-settings: "cv05";
+        -webkit-font-smoothing: antialiased;
+      }
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 60% 42%;
+        transform: scale(1.14);
+        transform-origin: 100% 0;
+      }
+      .copy {
+        position: relative;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+        height: 100%;
+        padding: 64px 72px;
       }
       .top { display: flex; align-items: center; gap: 14px; }
-      .glyph { width: 40px; height: 40px; border-radius: 9px; }
-      .wordmark { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
-      .eyebrow {
-        font-size: 17px; font-weight: 700; letter-spacing: 0.08em;
-        text-transform: uppercase; color: var(--ter); margin-bottom: 18px;
-      }
+      .glyph { width: 44px; height: 44px; border-radius: 10px; }
+      .wordmark { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
       h1 {
-        font-size: 76px; font-weight: 700; line-height: 1.03;
-        letter-spacing: -0.02em;
+        margin-top: 44px;
+        font-size: 54px;
+        font-weight: 700;
+        line-height: 1.16;
       }
-      p.sub { font-size: 25px; color: var(--sec); margin-top: 20px; max-width: 20ch; }
-      .line {
-        display: inline-flex; align-items: center; gap: 14px;
-        margin-top: 30px; padding: 12px 18px; border: 1px solid var(--hair);
-        border-radius: 8px; background: var(--panel);
-        font-size: 19px; color: var(--text);
+      h1 span { display: block; }
+      .sub {
+        margin-top: 22px;
+        font-size: 25px;
+        line-height: 1.4;
+        font-weight: 500;
       }
-      .line .dim { color: var(--ter); }
-      .line .amber { color: var(--amber); }
-      .line .gray { color: var(--graydot); }
-      .foot { display: flex; gap: 26px; font-size: 17px; color: var(--sec); font-weight: 600; }
-      .foot .dot { color: var(--graydot); }
     </style>
   </head>
   <body>
-    <div class="top">
-      <img class="glyph" src="../public/brand/icon-128.png" alt="" />
-      <span class="wordmark">llmpilot</span>
-    </div>
-    <div>
-      <p class="eyebrow">14:32 — now</p>
-      <h1>Your accounts,<br />on autopilot.</h1>
-      <p class="sub">Watch every Claude account. Switch before the wall.</p>
-      <div class="line">
-        <span class="dim">[acct 1/4 | alex@example.dev]</span>
-        <span>5h:23%(19:00)</span>
-        <span>wk:41%</span>
-        <span>F:12%</span>
-        <span class="gray">→noor:2%</span>
-        <span class="amber">auto:down</span>
+    <img class="scene" src="../src/assets/scene-lighthouse.jpg" alt="" />
+    <div class="copy">
+      <div class="top">
+        <img class="glyph" src="../public/brand/icon-128.png" alt="" />
+        <span class="wordmark">llmpilot</span>
       </div>
-    </div>
-    <div class="foot">
-      <span>open source</span><span class="dot">·</span>
-      <span>zero telemetry</span><span class="dot">·</span>
-      <span>tokens never leave your Mac</span><span class="dot">·</span>
-      <span>free core · one-time Pro</span>
+      <h1>
+        <span>You were mid-task.</span>
+        <span>Then Claude hit its limit.</span>
+        <span>Next time, llmpilot switches first.</span>
+      </h1>
+      <p class="sub">Your Claude accounts, on autopilot.</p>
     </div>
   </body>
 </html>

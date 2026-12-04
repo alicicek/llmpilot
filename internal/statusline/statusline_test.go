@@ -300,7 +300,7 @@ func TestNewlineOnePerLine(t *testing.T) {
 	if n != 1 || len(m.Segments) != 4 {
 		t.Errorf("Migrate kept %d New lines in %v, want the first only", n, m.Segments)
 	}
-	if m := Migrate(Config{Segments: []SegmentConfig{{ID: NewlineID}}}); m.Preset != "runway" {
+	if m := Migrate(Config{Segments: []SegmentConfig{{ID: NewlineID}}}); m.Preset != "glance" {
 		t.Errorf("a New-line-only file must load as the default line, got %+v", m)
 	}
 }
@@ -325,8 +325,8 @@ func TestConfigMissingIsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("missing file must not error: %v", err)
 	}
-	if len(cfg.Segments) != 2 || cfg.Segments[0].ID != "account" || cfg.Segments[1].ID != "usage" {
-		t.Errorf("default config is not the original default line: %+v", cfg.Segments)
+	if len(cfg.Segments) != 1 || cfg.Segments[0].ID != "glance" {
+		t.Errorf("default config is not the glance line: %+v", cfg.Segments)
 	}
 }
 
@@ -342,7 +342,7 @@ func TestConfigCorruptNeverClobbers(t *testing.T) {
 	if err == nil {
 		t.Error("corrupt file must surface an error")
 	}
-	if len(cfg.Segments) != 2 {
+	if fmt.Sprint(cfg.Segments) != fmt.Sprint(Default().Segments) {
 		t.Errorf("corrupt file must fall back to defaults, got %+v", cfg.Segments)
 	}
 	after, _ := os.ReadFile(ConfigPath(home))
@@ -578,16 +578,17 @@ func TestFleetMarksActiveAndUnknown(t *testing.T) {
 	}
 }
 
-func TestPresetsAreValidAndDefaultIsOriginalLine(t *testing.T) {
+func TestPresetsAreValidAndDefaultIsTheGlance(t *testing.T) {
 	for _, p := range Presets() {
 		if err := Validate(p.Config); err != nil {
 			t.Errorf("preset %q is invalid: %v", p.ID, err)
 		}
 	}
-	def := Default()
-	runway := PresetByID("runway")
-	if runway == nil || fmt.Sprint(runway.Config.Segments) != fmt.Sprint(def.Segments) {
-		t.Error("the runway preset must equal the zero-config default (zero-config parity anchor)")
+	if g := PresetByID("glance"); g == nil || fmt.Sprint(g.Config.Segments) != fmt.Sprint(Default().Segments) {
+		t.Error("the glance preset must equal the zero-config default")
+	}
+	if r := PresetByID("runway"); r == nil || fmt.Sprint(r.Config.Segments) != fmt.Sprint(Classic().Segments) {
+		t.Error("the runway preset must stay the classic line for people who chose it")
 	}
 }
 

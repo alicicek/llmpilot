@@ -8,11 +8,11 @@ import (
 	"github.com/alicicek/llmpilot/internal/store"
 )
 
-// TestPollOneAppendsHistoryAndFiresThresholds proves the real poll path (not
-// just checkThresholds/appendHistory called directly) wires both features:
-// a poll appends a burn-rate sample, and a rising crossing across two real
-// polls fires a notification.
-func TestPollOneAppendsHistoryAndFiresThresholds(t *testing.T) {
+// TestPollOneAppendsHistoryAndNeverAlertsOnPercent proves the real poll path
+// appends a burn-rate sample per poll, and that crossing a percentage —
+// even a threshold the user once configured — no longer fires anything:
+// notifications come from the four-kind policy alone.
+func TestPollOneAppendsHistoryAndNeverAlertsOnPercent(t *testing.T) {
 	st := testStore(t)
 	if err := st.SaveConfig(store.Config{Notifications: store.NotificationsConfig{Thresholds: []float64{75}}}); err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestPollOneAppendsHistoryAndFiresThresholds(t *testing.T) {
 	if got := d.History(accs[0].ID, "session", ""); len(got) != 2 || got[1].Percent != 80 {
 		t.Fatalf("history after second poll = %+v", got)
 	}
-	if len(notes) != 1 {
-		t.Fatalf("crossing poll notes = %+v, want 1", notes)
+	if len(notes) != 0 {
+		t.Fatalf("a percentage crossing still notified: %+v", notes)
 	}
 }

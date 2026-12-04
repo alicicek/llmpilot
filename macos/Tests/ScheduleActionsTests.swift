@@ -62,7 +62,7 @@ final class ScheduleActionsTests: XCTestCase {
         _ = await actions.move(id: "s1", hour: 10, minute: 0)
 
         XCTAssertNil(actions.offer)
-        XCTAssertEqual(actions.flash, "daemon not running")
+        XCTAssertEqual(actions.flash, "llmpilot isn't watching right now")
     }
 
     func testSuccessPublishesNoSurface() async {

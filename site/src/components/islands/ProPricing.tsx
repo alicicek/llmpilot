@@ -59,21 +59,18 @@ export default function ProPricing() {
   return (
     <div>
       <p
-        className="m-0 text-[28px] font-bold text-text"
+        className="m-0 text-[28px] leading-[34px] font-semibold text-text"
         style={{ fontVariantNumeric: "tabular-nums" }}
       >
         {pair(full)}{" "}
-        <span className="text-[15px] font-semibold text-sec">one-time</span>
+        <span className="text-[14px] font-medium text-sec">once</span>
       </p>
       {launchOn && endsAt && (
         <p
-          className="mt-3 inline-flex items-center gap-2.5 rounded-md border border-hair bg-panel px-3.5 py-2 text-[13.5px] text-text"
+          className="mt-3 inline-flex items-center gap-2.5 rounded-lg border border-hair bg-white px-3.5 py-2 text-[13px] leading-5 text-text"
           title={endsAt.toISOString()}
         >
-          <span
-            aria-hidden="true"
-            className="h-2 w-2 rounded-full bg-amber"
-          />
+          <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber" />
           Launch price until{" "}
           {new Intl.DateTimeFormat("en", {
             day: "numeric",
@@ -83,7 +80,7 @@ export default function ProPricing() {
             hour12: false,
             timeZone: "UTC",
           }).format(endsAt)}
-          {" UTC — then "}
+          {" UTC, then "}
           {pair(launch!.regular_full!)}.
         </p>
       )}

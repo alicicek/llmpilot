@@ -1,14 +1,28 @@
 ---
-// Wordmark + the phosphor mark: the plane climbing inside its usage ring,
-// rendered as a matrix of terminal glyphs. Same master as the app icon —
-// one mark everywhere.
+// Wordmark + the app icon. Same master as the Mac app, so one mark everywhere.
 interface Props {
   href?: string;
 }
 const { href = "/" } = Astro.props;
 ---
 
-<a href={href} class="inline-flex items-center gap-2.5" aria-label="llmpilot home">
-  <img src="/brand/icon-128.png" alt="" width="26" height="26" class="rounded-md" aria-hidden="true" />
-  <span class="text-[17px] font-semibold tracking-tight text-text">llmpilot</span>
+<a href={href} class="brand" aria-label="llmpilot home">
+  <img src="/brand/icon-128.png" alt="" width="28" height="28" aria-hidden="true" />
+  <span>llmpilot</span>
 </a>
+
+<style>
+  .brand {
+    display: inline-flex;
+    justify-self: start;
+    align-items: center;
+    gap: 10px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--n-900);
+  }
+  .brand img {
+    border-radius: 7px;
+  }
+</style>

@@ -13,14 +13,14 @@ final class StashLogicTests: XCTestCase {
         XCTAssertEqual(StashCopy.header, "Kept sign-ins from switching") // StashPanel.tsx:32
         XCTAssertEqual(
             StashCopy.body,
-            "A switch found these signed in but not in your fleet, so it kept them — " +
+            "A switch found these signed in but not in llmpilot, so it kept them — " +
                 "add one to watch it here, or discard it to delete its stored credential.") // StashPanel.tsx:35-36
         XCTAssertEqual(StashCopy.unknownAccount, "unknown account") // StashPanel.tsx:46
         XCTAssertEqual(
             StashCopy.deadExpiry,
             "sign-in expired — log in to this account again to use it") // StashPanel.tsx:56,62
         XCTAssertEqual(StashCopy.deadSuffix, " · sign-in expired — log in to this account again to use it")
-        XCTAssertEqual(StashCopy.addAccount, "Add account") // StashPanel.tsx:66
+        XCTAssertEqual(StashCopy.addAccount, "Add Account") // StashPanel.tsx:66
         XCTAssertEqual(StashCopy.adding, "Adding…") // StashPanel.tsx:66
         XCTAssertEqual(StashCopy.discard, "Discard sign-in") // StashPanel.tsx:81
         XCTAssertEqual(StashCopy.confirmDiscard, "Delete for good?") // StashPanel.tsx:81

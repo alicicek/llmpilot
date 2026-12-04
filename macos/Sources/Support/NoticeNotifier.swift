@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import UserNotifications
 
 /// Seam over `UNUserNotificationCenter` — the only calls a notifier ever
@@ -8,9 +9,9 @@ import UserNotifications
 protocol UNCenter: Sendable {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async throws -> Bool
-    /// Installs the foreground-presentation delegate (idempotent).
+    /// Installs the presentation/response delegate (idempotent).
     func enableForegroundBanners()
-    func add(id: String, title: String, body: String) async throws
+    func add(_ notice: Notice) async throws
 }
 
 /// The real macOS notification center. Constructed only by `NoticeNotifier`'s
@@ -25,48 +26,120 @@ struct RealUNCenter: UNCenter {
     }
 
     func enableForegroundBanners() {
-        UNUserNotificationCenter.current().delegate = ForegroundBannerDelegate.shared
+        UNUserNotificationCenter.current().delegate = NoticeDelegate.shared
     }
 
-    func add(id: String, title: String, body: String) async throws {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        try await UNUserNotificationCenter.current().add(request)
+    func add(_ notice: Notice) async throws {
+        let center = UNUserNotificationCenter.current()
+        let content = NoticeContent.make(notice)
+        if let action = notice.action {
+            // A category per distinct button: its title ("Switch to theo")
+            // is part of the category, so register it before the post.
+            let id = NoticeContent.categoryID(action)
+            var cats = await center.notificationCategories()
+            if !cats.contains(where: { $0.identifier == id }) {
+                cats.insert(UNNotificationCategory(
+                    identifier: id,
+                    actions: [UNNotificationAction(identifier: action.id, title: action.title, options: [.foreground])],
+                    intentIdentifiers: []))
+                center.setNotificationCategories(cats)
+            }
+        }
+        try await center.add(UNNotificationRequest(identifier: notice.id, content: content, trigger: nil))
     }
 }
 
-/// Without a delegate, macOS SILENTLY suppresses a notification delivered
-/// while this app is frontmost — and the cockpit window activates the app,
-/// so "user is looking at the cockpit when an account crosses 90%" is the
-/// common case, not the edge (review 2026-08-08 P0-2). The osascript banner
-/// this pipeline replaces showed regardless of the frontmost app; presenting
-/// the banner here restores that behavior.
-final class ForegroundBannerDelegate: NSObject, UNUserNotificationCenterDelegate {
-    static let shared = ForegroundBannerDelegate()
+/// How a daemon notice becomes notification content: the title is the fact,
+/// the thread is the account, the interruption level and sound are the
+/// daemon's call (design v2: four kinds, at most one sound on a heavy day).
+enum NoticeContent {
+    static func make(_ notice: Notice) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        if let account = notice.accountID, !account.isEmpty {
+            content.threadIdentifier = account
+        }
+        content.interruptionLevel = level(notice.level)
+        if notice.sound == true {
+            content.sound = .default
+        }
+        if let action = notice.action {
+            content.categoryIdentifier = categoryID(action)
+            content.userInfo = ["action": action.id, "target": action.target ?? ""]
+        }
+        return content
+    }
+
+    static func level(_ raw: String?) -> UNNotificationInterruptionLevel {
+        switch raw {
+        case "time_sensitive": return .timeSensitive
+        case "passive": return .passive
+        default: return .active
+        }
+    }
+
+    static func categoryID(_ action: NoticeAction) -> String { "llmpilot." + action.id + "." + action.title }
+}
+
+/// Presentation and response for llmpilot's notifications.
+///
+/// Presentation: when llmpilot is in front — the cockpit or the popover is
+/// the key window — there's no banner; the view updates instead, and the
+/// notice waits quietly in Notification Center. Otherwise a banner shows
+/// even though the app is technically active (an LSUIElement app that just
+/// opened a window can be "active" behind another app's full screen).
+///
+/// Response: the notice's one button runs the same action the app's own
+/// control would (`onAction`); a plain click opens the cockpit.
+final class NoticeDelegate: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = NoticeDelegate()
+
+    /// (action id, target account) — wired by the app to FleetViewModel.
+    var onAction: (@MainActor (String, String?) -> Void)?
+
+    @MainActor static func llmpilotInFront() -> Bool {
+        NSApp.isActive && NSApp.keyWindow?.isVisible == true
+    }
+
+    static func presentation(inFront: Bool, level: UNNotificationInterruptionLevel,
+                             hasSound: Bool) -> UNNotificationPresentationOptions
+    {
+        if inFront || level == .passive { return [.list] }
+        return hasSound ? [.banner, .list, .sound] : [.banner, .list]
+    }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        let content = notification.request.content
+        let front = await MainActor.run { Self.llmpilotInFront() }
+        return Self.presentation(inFront: front, level: content.interruptionLevel, hasSound: content.sound != nil)
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let info = response.notification.request.content.userInfo
+        let target = (info["target"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let action = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            ? "open" : response.actionIdentifier
+        await MainActor.run { onAction?(action, target) }
     }
 }
 
 /// Posts daemon notices (from GET /v1/notices, via NoticeStream) through
 /// UNUserNotificationCenter.
 ///
-/// DELIVERY CONTRACT (review 2026-08-08 P0-1): the daemon suppresses its own
-/// osascript fallback whenever a /v1/notices subscriber is connected —
-/// "connected" must therefore mean "can actually deliver". `canDeliver()` is
-/// the client's subscribe gate: it resolves authorization FIRST (prompting
-/// once if undetermined), and a denial means the client never subscribes, so
-/// the daemon's banner path stays live instead of every notice silently
-/// evaporating. `post` re-checks status per notice and reports failure so a
-/// mid-stream revocation tears the subscription down (one notice is lost at
-/// the revocation instant — it was already consumed off the stream; every
-/// later one falls back).
+/// DELIVERY CONTRACT: the client subscribes to /v1/notices only while it can
+/// actually deliver. `canDeliver()` is the subscribe gate; a denial means no
+/// subscription, and with nobody subscribed the daemon stays silent — the
+/// user's "no" is respected (it used to fall back to an AppleScript banner
+/// that showed up as coming from Script Editor). `post` re-checks status per
+/// notice and reports failure so a mid-stream revocation drops the
+/// subscription.
 ///
 /// This moves the authorization prompt from "first notice" to "notice client
 /// start" — deliberate: the lazy prompt was exactly what made a denial
@@ -102,8 +175,7 @@ final class NoticeNotifier {
     }
 
     /// The subscribe gate. Under the interlock: false, center untouched.
-    /// NEVER prompts — `.notDetermined` parks exactly like `.denied` (the
-    /// daemon's osascript fallback covers both identically), so the one
+    /// NEVER prompts — `.notDetermined` parks exactly like `.denied`, so the one
     /// system permission ask is not spent at app launch with zero context
     /// (delta re-review 2026-08-08: launch is the highest-denial-rate
     /// moment; `requestPermission()` below hangs it on user-visible moments
@@ -145,9 +217,7 @@ final class NoticeNotifier {
 
     /// Posts one notice. Returns whether delivery LANDED — `false`
     /// (revoked mid-stream, a delivery error, or the interlock) tells the
-    /// client to drop its subscription so the daemon's fallback takes over
-    /// (a persistently-failing `add` must not keep suppressing the
-    /// fallback; delta re-review P2). Under the interlock this never
+    /// client to drop its subscription. Under the interlock this never
     /// touches `center` at all — not status, not add — so a recorder
     /// swapped in for a test can prove zero calls happened.
     func post(_ notice: Notice) async -> Bool {
@@ -155,7 +225,7 @@ final class NoticeNotifier {
         let status = await center.authorizationStatus()
         guard status == .authorized || status == .provisional else { return false }
         do {
-            try await center.add(id: notice.id, title: notice.title, body: notice.body)
+            try await center.add(notice)
             return true
         } catch {
             return false
@@ -209,9 +279,8 @@ final class NoticeClient {
             guard let self else { return }
             var delay = self.minDelayNanos
             while !Task.isCancelled {
-                // Subscribe ONLY while deliverable (review P0-1): a denied
-                // or interlocked notifier means the daemon must keep its own
-                // banner path, so stay off the wire and re-check at the max
+                // Subscribe ONLY while deliverable: a denied or interlocked
+                // notifier stays off the wire and re-checks at the max
                 // interval (a later grant in System Settings is picked up).
                 guard await self.notifier.canDeliver() else {
                     try? await Task.sleep(nanoseconds: self.maxDelayNanos)
@@ -226,9 +295,8 @@ final class NoticeClient {
                     for try await notice in NoticeStream.connect(base: base, token: token) {
                         delay = self.minDelayNanos // a live notice proves the stream is healthy
                         guard await self.notifier.post(notice) else {
-                            // Revoked mid-stream: drop the subscription so
-                            // the daemon's fallback covers every later
-                            // notice (this one was already consumed — the
+                            // Revoked mid-stream: drop the subscription
+                            // (this one was already consumed — the
                             // unavoidable single loss at revocation).
                             break
                         }

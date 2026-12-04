@@ -6,6 +6,18 @@ All notable user-facing changes to llmpilot. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Every limit, on every account.** The menu bar now lists each limit
+  the account you're on has (5-hour when the account has one, Weekly,
+  and each model's, such as Fable) with how much is used and when it
+  resets. Your other accounts show their limits too, with the email
+  under the name, so two accounts with the same name are easy to tell
+  apart.
+- **Rename an account.** Point at an account in the menu bar and click
+  the pencil, or right-click and choose Rename. The email stays under
+  the new name. Clear the name to get the default back.
+
 ### Changed
 
 - **History opens at once.** The charts you saw last stay on screen when
@@ -13,6 +25,9 @@ All notable user-facing changes to llmpilot. The format follows
   quietly behind; each range you've opened (Today, 7d, 30d, 1y) is kept.
   The very first load shows the cards' outline instead of "Loading
   history…".
+- **A limit that has reset says so.** For an account llmpilot hasn't
+  been able to read for a while, a limit whose reset time has passed
+  now reads "reset" instead of the last percentage it saw, days old.
 
 ### Fixed
 

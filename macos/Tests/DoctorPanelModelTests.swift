@@ -121,7 +121,7 @@ final class DoctorPanelModelTests: XCTestCase {
             Case(
                 name: "does not add up: clean=false, problems=0, nothing unchecked",
                 report: report(clean: false, problems: 0, checks: [check(state: "ok")]),
-                expected: "This report does not add up — llmpilot cannot confirm the fleet is healthy."),
+                expected: "This report doesn't add up — llmpilot can't confirm your accounts are healthy."),
             Case(
                 name: "does not add up: clean=true but a real problem is unresolved by the flag",
                 // clean=true yet notChecked is non-empty AND problems==0 still
@@ -198,7 +198,7 @@ final class DoctorPanelModelTests: XCTestCase {
         let model = makeModel(api)
         await model.load()
         XCTAssertNil(model.report)
-        XCTAssertEqual(model.sweepErr, "the daemon answered without a single health check")
+        XCTAssertEqual(model.sweepErr, "llmpilot answered without running any checks")
     }
 
     // MARK: - switch verb: empty-target guard

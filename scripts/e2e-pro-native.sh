@@ -123,19 +123,25 @@ APP="$ROOT/dd/Build/Products/Release/llmpilot.app"
 codesign --force --deep -s - "$APP" 2>/dev/null
 
 echo "== bring up the entitlement worker (op-injected TEST keys, local D1) =="
+# Port is configurable: other dev servers on this Mac may already own 8787.
+WORKER_PORT="${LLMPILOT_E2E_WORKER_PORT:-8787}"
+if lsof -nP -iTCP:"$WORKER_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "E2E PRO-NATIVE: FAIL — port $WORKER_PORT is already in use; set LLMPILOT_E2E_WORKER_PORT to a free one"; exit 1
+fi
 DEV_VARS_WRITTEN=1
 (cd worker && op inject -f -i .dev.vars.template -o .dev.vars >/dev/null 2>&1)
+sed -i '' "s#^PUBLIC_ORIGIN=.*#PUBLIC_ORIGIN=http://localhost:$WORKER_PORT#" worker/.dev.vars
 (cd worker && npm run migrate:local >/dev/null 2>&1)
-(cd worker && npm run dev >"$ROOT/wrangler.log" 2>&1) &
+(cd worker && npx wrangler dev --port "$WORKER_PORT" >"$ROOT/wrangler.log" 2>&1) &
 WRANGLER_PID=$!
 disown # bash job-control would otherwise print a "Terminated" notice on
        # trap kill, landing after the final PASS/FAIL line (e2e-native-board.sh's fix).
 for _ in $(seq 1 60); do
-  curl -fsS "http://localhost:8787/healthz" >/dev/null 2>&1 && break
+  curl -fsS "http://localhost:$WORKER_PORT/healthz" >/dev/null 2>&1 && break
   sleep 0.5
 done
-curl -fsS "http://localhost:8787/healthz" >/dev/null || { echo "worker never came up"; tail -5 "$ROOT/wrangler.log"; exit 1; }
-echo "  worker healthz OK on :8787"
+curl -fsS "http://localhost:$WORKER_PORT/healthz" >/dev/null || { echo "worker never came up"; tail -5 "$ROOT/wrangler.log"; exit 1; }
+echo "  worker healthz OK on :$WORKER_PORT"
 
 echo "== sandbox: fake HOME, throwaway keychain, native-cockpit env =="
 export TZ=UTC
@@ -151,7 +157,7 @@ export HOME="$ROOT/home"
 # first-run case the whole script exists to drive.
 export CLAUDE_CONFIG_DIR="$ROOT/claude"
 export LLMPILOT_KEYCHAIN="$KEYCHAIN"
-export LLMPILOT_ENTITLEMENT_URL="http://localhost:8787"
+export LLMPILOT_ENTITLEMENT_URL="http://localhost:$WORKER_PORT"
 export LLMPILOT_DISABLE_SMAPPSERVICE=1
 export LLMPILOT_DEFAULTS_SUITE="dev.llmpilot.e2e-pro-native.$$"
 # The fixture daemon runs in the foreground under our control; nothing here
@@ -483,7 +489,7 @@ if ! wait_locate_id "receipt-screen" 20 >/dev/null; then
     *FOUND*)
       echo "E2E PRO-NATIVE: FAIL — stuck on noterms-screen (\"Loading the price…\"/Reload price) after windows Continue."
       echo "  The setQuote race was fixed 2026-08-08 (onChange wiring in NativeCockpitWindow.swift),"
-      echo "  so this means the quote fetch itself failed: check the worker on :8787 and daemon.log."
+      echo "  so this means the quote fetch itself failed: check the worker on :$WORKER_PORT and daemon.log."
       exit 1
       ;;
     *)
@@ -521,60 +527,15 @@ echo "  price screen quotes the real worker terms: $FULL_STR found"
 shot 07-price
 
 # ============================================================
-# [5] the win-back rung (audit F13): BEFORE any trigger the price
-# screen quotes full only; the FIRST ✕ arms the once-per-install rung and
-# the price screen re-renders the REAL discount_trial terms from the live
-# quote — it does not close.
+# [5] one price. The win-back rung is retired (design v2 pricing,
+# 2026-11-02): the price screen quotes the full price, and no lower price
+# ever appears.
 # ============================================================
-echo "== [5] the win-back rung: full first, then the first ✕ swaps in the real discounted terms =="
-# The walk below IS the wave's proof — terms that cannot distinguish the
-# rungs (launch window: discount == full) cannot exercise it, so that is a
-# harness-terms failure, not a skip.
-[ "$DISC_MINOR" != "$FULL_MINOR" ] || {
-  echo "E2E PRO-NATIVE: FAIL — the local catalog quotes discount == full ($FULL_STR); the win-back walk needs distinguishable rungs"; exit 1; }
-if wait_texts_contain "$DISC_STR" 3 2>/dev/null; then
-  echo "E2E PRO-NATIVE: FAIL — the discounted amount $DISC_STR is on screen BEFORE any decline trigger"; exit 1
+echo "== [5] one price: full only, no lower offer =="
+if [ "$DISC_MINOR" != "$FULL_MINOR" ] && wait_texts_contain "$DISC_STR" 3 2>/dev/null; then
+  echo "E2E PRO-NATIVE: FAIL — a lower amount $DISC_STR is on the price screen; there is one price"; exit 1
 fi
-echo "  no discount before any trigger: $DISC_STR absent, full $FULL_STR quoted"
-
-wait_press_id "paywall-close" 15 >/dev/null \
-  || { echo "E2E PRO-NATIVE: FAIL — paywall-close (the ✕) not pressed on the price screen"; exit 1; }
-echo "  first ✕ pressed"
-wait_locate_id "price-screen" 15 >/dev/null \
-  || { echo "E2E PRO-NATIVE: FAIL — the price screen closed on the FIRST ✕; it must re-render the discounted terms instead"; exit 1; }
-wait_texts_contain "$DISC_STR" 10 \
-  || { echo "E2E PRO-NATIVE: FAIL — discounted amount $DISC_STR not on the price screen after the first ✕"; exit 1; }
-wait_texts_contain "Same trial, lower price" 5 \
-  || { echo "E2E PRO-NATIVE: FAIL — the win-back headline is missing from the discounted render"; exit 1; }
-wait_texts_contain "$FULL_STR" 5 \
-  || { echo "E2E PRO-NATIVE: FAIL — the struck full price $FULL_STR is missing beside the discounted amount"; exit 1; }
-echo "  discounted render confirmed: $DISC_STR quoted, full $FULL_STR struck through, win-back headline present"
-
-WINBACK_STATE=$(HOME="$REAL_HOME" defaults read "$LLMPILOT_DEFAULTS_SUITE" proWinback 2>/dev/null || echo "ABSENT")
-[ "$WINBACK_STATE" = "armed" ] \
-  || { echo "E2E PRO-NATIVE: FAIL — proWinback should persist as 'armed' after the first ✕ (got: $WINBACK_STATE)"; exit 1; }
-echo "  proWinback persisted as armed (once per install — a relaunch neither re-arms nor forgets it)"
-
-# The wave's LOOK artifact: the discounted paywall, captured from the
-# sandbox window. Region capture off the window's AX frame; requires the
-# invoking terminal's Screen Recording permission — a wallpaper-only image
-# fails the human LOOK, not this script.
-shot 08-winback
-SHOT="$ROOT/discounted-paywall.png"
-WIN_FRAME=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get {position, size} of window \"$WIN_TITLE\"" 2>/dev/null || true)
-if [ -n "$WIN_FRAME" ]; then
-  R=$(echo "$WIN_FRAME" | awk -F', ' '{printf "%s,%s,%s,%s", $1, $2, $3, $4}')
-  screencapture -x -R "$R" "$SHOT" 2>/dev/null || true
-fi
-if [ -s "$SHOT" ]; then
-  if [ -n "${E2E_PRO_SHOT_OUT:-}" ]; then
-    cp "$SHOT" "$E2E_PRO_SHOT_OUT" && echo "  discounted-paywall screenshot -> $E2E_PRO_SHOT_OUT"
-  else
-    echo "  discounted-paywall screenshot captured (set E2E_PRO_SHOT_OUT to keep it)"
-  fi
-else
-  echo "  NOTE: screenshot not captured (no Screen Recording permission?) — the LOOK needs another capture"
-fi
+echo "  full $FULL_STR quoted, no lower price on screen"
 
 # ============================================================
 # [6] STOP. checkout-start is located but never pressed. Final safety
@@ -593,29 +554,31 @@ case "$CHECKOUT_WIN" in
   *Checkout*) echo "E2E PRO-NATIVE: FAIL — a Checkout sheet window is open though checkout-start was never pressed"; exit 1 ;;
   *) echo "  no Checkout sheet window open — CheckoutSheet.present was never invoked, the system browser was never opened" ;;
 esac
+shot 08-price
 
 # ============================================================
-# [7] the second ✕ closes for real — the corridor ends, the board mounts,
-# and the persisted rung stays armed (the standing lower price is not
-# burned by leaving).
+# [7] the ✕ closes — the corridor ends, the board mounts, and nothing
+# was armed: there's no offer behind the close.
 # ============================================================
-echo "== [7] second ✕ closes for real =="
+echo "== [7] the ✕ closes =="
 wait_press_id "paywall-close" 15 >/dev/null \
-  || { echo "E2E PRO-NATIVE: FAIL — paywall-close (the second ✕) not pressed"; exit 1; }
+  || { echo "E2E PRO-NATIVE: FAIL — paywall-close (the ✕) not pressed"; exit 1; }
 BOARD_UP=""
 for _ in $(seq 1 15); do
   case "$(osa_locate_id "fresh-window-menu")" in *FOUND*) BOARD_UP=1; break ;; esac
+  # The board is titled "Today": follow the window once the corridor ends.
+  WIN_TITLE="Today"
   sleep 1
 done
-[ -n "$BOARD_UP" ] || { echo "E2E PRO-NATIVE: FAIL — the board did not mount after the second ✕"; exit 1; }
+[ -n "$BOARD_UP" ] || { echo "E2E PRO-NATIVE: FAIL — the board did not mount after the ✕"; exit 1; }
 case "$(osa_locate_id "price-screen")" in
-  *FOUND*) echo "E2E PRO-NATIVE: FAIL — price-screen still mounted after the second ✕"; exit 1 ;;
-  *) echo "  second ✕ closed the paywall for real — board mounted, price screen gone" ;;
+  *FOUND*) echo "E2E PRO-NATIVE: FAIL — price-screen still mounted after the ✕"; exit 1 ;;
+  *) echo "  the ✕ closed the paywall — board mounted, price screen gone" ;;
 esac
 WINBACK_STATE=$(HOME="$REAL_HOME" defaults read "$LLMPILOT_DEFAULTS_SUITE" proWinback 2>/dev/null || echo "ABSENT")
-[ "$WINBACK_STATE" = "armed" ] \
-  || { echo "E2E PRO-NATIVE: FAIL — proWinback should still read 'armed' after the second ✕ (got: $WINBACK_STATE)"; exit 1; }
-echo "  proWinback still armed — the standing lower offer survives the close"
+[ "$WINBACK_STATE" != "armed" ] \
+  || { echo "E2E PRO-NATIVE: FAIL — closing armed a lower offer (proWinback=armed)"; exit 1; }
+echo "  nothing armed (proWinback: $WINBACK_STATE)"
 
 # ============================================================
 # [8] the two surfaces the corridor never shows: the Settings sheet's
@@ -625,15 +588,20 @@ echo "  proWinback still armed — the standing lower offer survives the close"
 # 0.95 opaque, so the doctor warning and the board read straight through
 # the comparison table and the price screen's lede).
 # ============================================================
-echo "== [8] Settings sheet -> reopened Pro flow =="
+echo "== [8] Settings window -> reopened Pro flow =="
+# Settings is its own window and opens on the pane last used; the Pro pane
+# holds the license card.
+HOME="$REAL_HOME" defaults write "$LLMPILOT_DEFAULTS_SUITE" settingsPane pro 2>/dev/null || true
 wait_press_id "cockpit-settings" 15 >/dev/null \
   || { echo "E2E PRO-NATIVE: FAIL — the Settings gear was not pressed"; exit 1; }
+WIN_TITLE="Settings"
 wait_locate_id "license-card" 15 >/dev/null \
-  || { echo "E2E PRO-NATIVE: FAIL — the Settings sheet's license card never appeared"; exit 1; }
-echo "  Settings sheet open, license card showing"
+  || { echo "E2E PRO-NATIVE: FAIL — the Settings window's license card never appeared"; exit 1; }
+echo "  Settings window open, license card showing"
 shot 09-settings
 wait_press_id "license-turn-on" 15 >/dev/null \
-  || { echo "E2E PRO-NATIVE: FAIL — \"Turn on the autopilot\" was not pressed"; exit 1; }
+  || { echo "E2E PRO-NATIVE: FAIL — \"Turn On the Autopilot\" was not pressed"; exit 1; }
+WIN_TITLE="Today"
 REOPENED=""
 for _ in $(seq 1 15); do
   case "$(osa_locate_id "receipt-screen")$(osa_locate_id "price-screen")" in *FOUND*) REOPENED=1; break ;; esac

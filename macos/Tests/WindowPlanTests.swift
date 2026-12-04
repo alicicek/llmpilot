@@ -54,6 +54,13 @@ final class WindowPlanTests: XCTestCase {
                        "Starts a window once Claude Code is signed in to this account")
         XCTAssertEqual(PlanRow.rollingCaption(sessionReset: at(18, 30), now: at(15, 0), pausedDailyTimes: false, signedIn: false, timeZone: utc),
                        "Next window starts 18:30 if Claude Code is signed in to this account then")
+        // Working hours: an evening reset waits for 09:00; all day doesn't.
+        XCTAssertEqual(PlanRow.rollingCaption(sessionReset: at(21, 15), now: at(15, 0), pausedDailyTimes: false, timeZone: utc),
+                       "Next window starts 09:00 · working hours")
+        XCTAssertEqual(PlanRow.rollingCaption(sessionReset: at(21, 15), now: at(15, 0), pausedDailyTimes: false, allDay: true, timeZone: utc),
+                       "Next window starts 21:15")
+        XCTAssertEqual(PlanRow.rollingCaption(sessionReset: nil, now: at(22, 0), pausedDailyTimes: false, timeZone: utc),
+                       "Next window starts 09:00 · working hours")
     }
 
     func testRollingChainRunsBackToBackToMidnight() {
@@ -150,5 +157,17 @@ final class WindowPlanTests: XCTestCase {
         XCTAssertEqual(BoardView.noFiveNote(dailyTimes: 0), "No 5-hour limit on this account — nothing to schedule")
         XCTAssertEqual(BoardView.noFiveNote(dailyTimes: 1), "No 5-hour limit on this account — its daily time is skipped")
         XCTAssertEqual(BoardView.noFiveNote(dailyTimes: 10), "No 5-hour limit on this account — its 10 daily times are skipped")
+    }
+}
+
+final class RollingWorkingHoursTests: XCTestCase {
+    func testTheBoardsRollingWindowsKeepToWorkingHours() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: h, minute: m))! }
+        // From 06:00: 09:00 (moved to working hours), 14:00, 19:00 — not 00:00.
+        XCTAssertEqual(RollingChain.starts(reset: nil, now: at(6, 0), calendar: cal, allDay: false), [540, 840, 1140])
+        XCTAssertEqual(RollingChain.starts(reset: nil, now: at(6, 0), calendar: cal, allDay: true), [360, 660, 960, 1260])
+        XCTAssertEqual(RollingChain.starts(reset: at(21, 0), now: at(15, 0), calendar: cal, allDay: false), [])
     }
 }

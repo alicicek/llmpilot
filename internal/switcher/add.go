@@ -77,10 +77,16 @@ func (s *Switcher) AddAccount(ctx context.Context, dir claudecfg.Dir, label stri
 		}
 	}
 
-	if label == "" {
-		label = labelFromEmail(acct.EmailAddress)
-	}
 	id := "acct-" + sanitizeID(strings.ToLower(acct.EmailAddress))
+	if label == "" {
+		// Adding an account again (a fresh sign-in) keeps the name it has:
+		// the default is only for an account llmpilot hasn't met.
+		if prior := s.lookupAccount(id); prior != nil && prior.Label != "" {
+			label = prior.Label
+		} else {
+			label = labelFromEmail(acct.EmailAddress)
+		}
+	}
 
 	// Capture the live credential into our backups UNDER the dir's locks +
 	// the backups lock. Without them a keep-warm rotation (or a CC refresh)

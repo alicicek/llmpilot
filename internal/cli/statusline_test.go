@@ -75,7 +75,8 @@ func TestStatuslineFreshCacheMatchesWaveProofLine(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-time.Minute), proofBuckets())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"),
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"),
 		Now: now, Loc: time.UTC,
 	})
 	want := "[acct 2/4 | a@example.dev] 5h:23%(14:32) wk:41% F:67%(Sun)"
@@ -88,7 +89,8 @@ func TestStatuslineFreshButAgingCacheCarriesAgeToken(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-4*time.Minute), proofBuckets())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
 	})
 	if !strings.HasSuffix(got, " ~4m") {
 		t.Errorf("aging cache must carry an age token, got %q", got)
@@ -104,7 +106,8 @@ func TestStatuslineStaleCacheUsesFloorAndKeepsScopedWithAge(t *testing.T) {
 		time.Date(2026, 7, 8, 15, 0, 0, 0, time.UTC).Unix(),
 		time.Date(2026, 7, 12, 12, 0, 0, 0, time.UTC).Unix())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
 		Now: now, Loc: time.UTC,
 	})
 	want := "[acct 2/4 | a@example.dev] 5h:24.5%(15:00) wk:42% F:67%(Sun) ~48m"
@@ -121,7 +124,8 @@ func TestStatuslinePartialFloorKeepsUnreplacedCacheWindow(t *testing.T) {
 	stdin := fmt.Sprintf(`{"rate_limits":{"five_hour":{"used_percentage":24.5,"resets_at":%d}}}`,
 		time.Date(2026, 7, 8, 15, 0, 0, 0, time.UTC).Unix())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
 		Now: now, Loc: time.UTC,
 	})
 	want := "[acct 2/4 | a@example.dev] 5h:24.5%(15:00) wk:41% F:67%(Sun) ~48m"
@@ -135,7 +139,8 @@ func TestStatuslineNoCacheFloorOnly(t *testing.T) {
 	stdin := fmt.Sprintf(`{"rate_limits":{"five_hour":{"used_percentage":24,"resets_at":%d}}}`,
 		time.Date(2026, 7, 8, 15, 0, 0, 0, time.UTC).Unix())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte(stdin),
 		Now: now, Loc: time.UTC,
 	})
 	want := "[acct 2/4 | a@example.dev] 5h:24%(15:00)"
@@ -147,7 +152,8 @@ func TestStatuslineNoCacheFloorOnly(t *testing.T) {
 func TestStatuslineNothingAtAllPointsAtDaemonInstall(t *testing.T) {
 	st, _ := fleetStore(t, "a@example.dev")
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
 	})
 	want := "[acct 2/4 | a@example.dev] no usage data — llmpilot daemon install"
 	if got != want {
@@ -159,7 +165,8 @@ func TestStatuslinePrivacyDropsEmail(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-time.Minute), proofBuckets())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Privacy: true,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Privacy: true,
 		Now: now, Loc: time.UTC,
 	})
 	if !strings.HasPrefix(got, "[acct 2/4] ") || strings.Contains(got, "example.dev") {
@@ -170,7 +177,7 @@ func TestStatuslinePrivacyDropsEmail(t *testing.T) {
 func TestStatuslineUnknownTerminalIdentity(t *testing.T) {
 	st, _ := fleetStore(t, "a@example.dev")
 	dir := claudecfg.DirAt(filepath.Join(t.TempDir(), "never-logged-in"))
-	got := Statusline(StatuslineOptions{Store: st, Dir: dir, Now: now, Loc: time.UTC})
+	got := Statusline(StatuslineOptions{Config: statusline.Classic(), Store: st, Dir: dir, Now: now, Loc: time.UTC})
 	want := "[acct ?/4] no usage data — llmpilot daemon install"
 	if got != want {
 		t.Errorf("statusline = %q, want %q", got, want)
@@ -181,7 +188,8 @@ func TestStatuslineGarbageStdinIsIgnored(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-time.Minute), proofBuckets())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte("{not json"),
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Stdin: []byte("{not json"),
 		Now: now, Loc: time.UTC,
 	})
 	if !strings.Contains(got, "5h:23%") {
@@ -199,12 +207,12 @@ func TestStatuslineZeroConfigIsWidthImmune(t *testing.T) {
 	want := "[acct 2/4 | a@example.dev] 5h:23%(14:32) wk:41% F:67%(Sun)"
 	for _, width := range []int{0, 60, 80, 120, 200} {
 		got := Statusline(StatuslineOptions{
-			Store: st, Dir: fakeConfigDir(t, "a@example.dev"),
+			Config: statusline.Classic(),
+			Store:  st, Dir: fakeConfigDir(t, "a@example.dev"),
 			Now: now, Loc: time.UTC, Width: width,
-			Config: statusline.Default(),
 		})
 		if got != want {
-			t.Errorf("width %d broke the zero-config default line:\n  got  %q\n  want %q", width, got, want)
+			t.Errorf("width %d broke the classic line:\n  got  %q\n  want %q", width, got, want)
 		}
 	}
 }
@@ -213,7 +221,8 @@ func TestStatuslineColorPaintsWarningAndDimsAge(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-4*time.Minute), proofBuckets())
 	got := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Color: true,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Color: true,
 		Now: now, Loc: time.UTC,
 	})
 	if !strings.Contains(got, "\x1b[33mF:67%(Sun)\x1b[0m") {
@@ -223,7 +232,8 @@ func TestStatuslineColorPaintsWarningAndDimsAge(t *testing.T) {
 		t.Errorf("age token not dimmed: %q", got)
 	}
 	plain := Statusline(StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Color: false,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Color: false,
 		Now: now, Loc: time.UTC,
 	})
 	if strings.Contains(plain, "\x1b[") {
@@ -315,11 +325,12 @@ func TestStatuslineOutputCoexist(t *testing.T) {
 	st, id := fleetStore(t, "a@example.dev")
 	saveSnap(t, st, id, now.Add(-time.Minute), proofBuckets())
 	base := StatuslineOptions{
-		Store: st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
+		Config: statusline.Classic(),
+		Store:  st, Dir: fakeConfigDir(t, "a@example.dev"), Now: now, Loc: time.UTC,
 	}
 	ours := "[acct 2/4 | a@example.dev] 5h:23%(14:32) wk:41% F:67%(Sun)"
 
-	cfg := statusline.Default()
+	cfg := statusline.Classic()
 	cfg.Keep = &statusline.KeepConfig{Command: "their-statusline"}
 	kept := base
 	kept.Config = cfg

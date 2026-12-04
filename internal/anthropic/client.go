@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -73,9 +74,16 @@ type UsageClient struct {
 
 // FetchUsage performs one read-only GET of the usage document.
 func (c *UsageClient) FetchUsage(ctx context.Context) ([]store.Bucket, error) {
+	b, _, err := c.FetchUsageDoc(ctx)
+	return b, err
+}
+
+// FetchUsageDoc is FetchUsage plus the same document's usage-credit spend
+// (nil when the document carries none) — one GET, never two.
+func (c *UsageClient) FetchUsageDoc(ctx context.Context) ([]store.Bucket, *store.Spend, error) {
 	tok, err := c.Source.Token(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	base := c.BaseURL
 	if base == "" {
@@ -83,7 +91,7 @@ func (c *UsageClient) FetchUsage(ctx context.Context) ([]store.Bucket, error) {
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+usagePath, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set("anthropic-beta", oauthBetaHeader)
@@ -96,18 +104,61 @@ func (c *UsageClient) FetchUsage(ctx context.Context) ([]store.Bucket, error) {
 	}
 	resp, err := httpc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close() //nolint:errcheck // read-only body
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, &StatusError{StatusCode: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
+		return nil, nil, &StatusError{StatusCode: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return ParseUsage(body)
+	buckets, err := ParseUsage(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	return buckets, ParseSpend(body), nil
+}
+
+// ParseSpend reads the document's "spend" block (observed 2026-07-08):
+// {"used":{"amount_minor":N,"currency":"USD","exponent":2},"limit":<same
+// shape or null>,"enabled":bool,...}. Money arrives in minor units with
+// its own exponent, so nothing here guesses pence from pounds. A document
+// without the block, or with a used amount this code can't read, has no
+// spend to show: nil, never a made-up zero.
+func ParseSpend(data []byte) *store.Spend {
+	type money struct {
+		AmountMinor *int64 `json:"amount_minor"`
+		Currency    string `json:"currency"`
+		Exponent    *int   `json:"exponent"`
+	}
+	var doc struct {
+		Spend *struct {
+			Used    *money `json:"used"`
+			Limit   *money `json:"limit"`
+			Enabled *bool  `json:"enabled"`
+		} `json:"spend"`
+	}
+	if json.Unmarshal(data, &doc) != nil || doc.Spend == nil || doc.Spend.Used == nil ||
+		doc.Spend.Used.AmountMinor == nil || doc.Spend.Used.Exponent == nil || doc.Spend.Used.Currency == "" {
+		return nil
+	}
+	major := func(m *money) float64 {
+		return float64(*m.AmountMinor) / math.Pow(10, float64(*m.Exponent))
+	}
+	s := &store.Spend{Used: major(doc.Spend.Used), Currency: doc.Spend.Used.Currency}
+	// The switch and the amount come from the same block: the older
+	// "extra_usage" block has its own counters (used_credits, its own
+	// currency), and mixing one meter's switch with another's amount would
+	// show a figure nobody has checked against a live credits-on document.
+	s.Enabled = doc.Spend.Enabled != nil && *doc.Spend.Enabled
+	if l := doc.Spend.Limit; l != nil && l.AmountMinor != nil && l.Exponent != nil {
+		v := major(l)
+		s.Limit = &v
+	}
+	return s
 }
 
 // ParseUsage maps a usage document to buckets. It is bucket-agnostic by

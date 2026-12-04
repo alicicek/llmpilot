@@ -41,6 +41,11 @@ enum Activity {
         return out
     }
 
+    /// Autopilot switches since local midnight — "switched 3 times today".
+    static func switchedToday(_ events: [DaemonEvent], now: Date = Date(), calendar: Calendar = .current) -> Int {
+        events.filter { $0.kind == "autoswitch" && calendar.isDate($0.at, inSameDayAs: now) }.count
+    }
+
     /// Failures since local midnight — the one thing the collapsed row says.
     static func failedToday(_ events: [DaemonEvent], now: Date = Date(), calendar: Calendar = .current) -> Int {
         events.filter { isFailure($0) && calendar.isDate($0.at, inSameDayAs: now) }.count
@@ -70,6 +75,7 @@ struct EventsFeedView: View {
     // one family at the foot of the cockpit.
     private var header: some View {
         let failed = Activity.failedToday(events)
+        let switched = Activity.switchedToday(events)
         return Button(action: { open.toggle() }) {
             HStack(spacing: 8) {
                 Text(open ? "▼" : "▶")
@@ -80,6 +86,10 @@ struct EventsFeedView: View {
                     Text("\(failed) failed today")
                         .font(.system(size: 10.5).monospacedDigit())
                         .foregroundColor(CockpitTheme.warn)
+                } else if switched > 0 {
+                    Text("switched \(switched) time\(switched == 1 ? "" : "s") today")
+                        .font(.system(size: 10.5).monospacedDigit())
+                        .foregroundColor(CockpitTheme.sec)
                 }
             }
             .foregroundColor(CockpitTheme.sec)
@@ -110,7 +120,7 @@ struct EventsFeedView: View {
                 }
             }
             if let version, !version.isEmpty {
-                Text("daemon v\(version)")
+                Text("llmpilot \(version)")
                     .font(CockpitTheme.numeric(9.5))
                     .foregroundColor(CockpitTheme.ter)
                     .padding(.top, 8)

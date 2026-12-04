@@ -331,3 +331,48 @@ func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
+
+// SwitchBack asks the daemon to undo the autopilot's last switch (POST
+// /v1/switch/back) and returns the account it went back to. A refusal —
+// the 10 minutes are up, or the user already moved — comes back as the
+// daemon's own sentence.
+func (c *Client) SwitchBack(ctx context.Context) (string, error) {
+	sock := daemon.SocketPath(c.Home)
+	if !fileExists(sock) {
+		return "", ErrDaemonDown
+	}
+	hc := &http.Client{
+		Timeout: 30 * time.Second, // a switch freshens the target's sign-in first
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				var d net.Dialer
+				return d.DialContext(ctx, "unix", sock)
+			},
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://llmpilot/v1/switch/back", strings.NewReader("{}"))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if tok := installToken(c.Home); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", ErrDaemonDown
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var doc struct {
+		SwitchedTo string `json:"switched_to"`
+		Error      string `json:"error"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&doc)
+	if resp.StatusCode != http.StatusOK {
+		if doc.Error != "" {
+			return "", errors.New(doc.Error)
+		}
+		return "", fmt.Errorf("switch back failed (%d)", resp.StatusCode)
+	}
+	return doc.SwitchedTo, nil
+}

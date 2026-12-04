@@ -8,14 +8,14 @@ import SwiftUI
 
 /// Every string the sheet shows, in one place.
 enum AddAccountCopy {
-    static let title = "Add account"
+    static let title = "Add Account"
     static let intro =
-        "Sign in with your Claude account. Your browser opens, and the account joins the fleet " +
+        "Sign in with your Claude account. Your browser opens, and llmpilot starts watching the account " +
         "when you approve — adding an account never switches Claude Code."
     static let signInButton = "Sign in with Claude"
     static let starting = "Starting…"
     // VOICE.md: verb+object — replaces the sign-in label after a failure.
-    static let tryAgain = "Try again"
+    static let tryAgain = "Try Again"
 
     static let waitBody = "Finish signing in in your browser. This updates on its own the moment you approve."
     static let cancel = "Cancel"
@@ -23,7 +23,7 @@ enum AddAccountCopy {
     static let openSignInPage = "Open the sign-in page"
     static let pasteHint = "Approve there, then paste the code the page shows."
     static let pastePlaceholder = "Paste code"
-    static let submitCode = "Add account"
+    static let submitCode = "Add Account"
     static let submitting = "Adding…"
 
     static func doneMessage(outcome: String?, email: String?) -> String {
@@ -31,7 +31,7 @@ enum AddAccountCopy {
         switch outcome {
         case "active": return "\(who) is signed in — Claude Code is using it."
         case "updated": return "\(who) is signed in again."
-        default: return "\(who) joined your fleet — switch to it any time."
+        default: return "\(who) is added — switch to it any time."
         }
     }
 
@@ -44,20 +44,20 @@ enum AddAccountCopy {
     /// Add account landed on an account the fleet already has — usually the
     /// browser was still signed in to it.
     static func alreadyInFleet(_ email: String) -> String {
-        "\(email) is already in your fleet — its sign-in is fresh now. To add a different account, " +
+        "\(email) is already in llmpilot — its sign-in is fresh now. To add a different account, " +
             "sign out of claude.ai in your browser first, then sign in again."
     }
 
     static let signInFailedFallback = "Sign-in didn't finish — try again."
     static let attemptGone = "This sign-in ended when llmpilot restarted — start it again."
     static let pollTimeout = "The sign-in timed out — start it again."
-    static let daemonDown = "The llmpilot daemon isn't reachable — open the menu bar app, then try again."
+    static let daemonDown = "llmpilot isn't watching right now. Start it from the menu bar, then try again."
     static let claudeMissing =
         "llmpilot signs you in through Claude Code, which isn't installed on this Mac. Install it, then try again."
     static let getClaudeCode = "Install Claude Code"
     static let claudeCodeSetupURL = URL(string: "https://code.claude.com/docs/en/setup")!
 
-    static let signInAgain = "Sign in again"
+    static let signInAgain = "Sign In Again"
 
     // MARK: move into the fleet (the activation screen's confirm, PaywallViews)
     static let moveConfirm = "Move it — confirm"

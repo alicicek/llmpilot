@@ -13,7 +13,7 @@ enum FleetCopy {
     /// sign-in window, the cockpit's opens the sheet with the move — so the
     /// sentence names the outcome, not a button (review 2026-10-03).
     static let watchedLane =
-        "Watched — signs in from its own folder, usage only. Move it into the fleet to make it switchable."
+        "Signs in from its own folder, so llmpilot shows its limits but can't switch to it. Make it switchable from Add Account."
 
     /// The popover with nothing registered and nothing detected: the one
     /// path forward is the button beneath this line.

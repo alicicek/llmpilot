@@ -99,7 +99,7 @@ final class PaywallViewsTests: XCTestCase {
     func testPausedCTAFallsBackToTurnOnWithoutAnOffer() {
         XCTAssertEqual(PausedCTA.resolve(hasOfferCopy: false, quote: fourDayQuote), .turnOn)
         XCTAssertEqual(PausedCTA.resolve(hasOfferCopy: true, quote: nil), .turnOn)
-        XCTAssertEqual(PausedCTA.resolve(hasOfferCopy: false, quote: nil).label, "Turn on the autopilot")
+        XCTAssertEqual(PausedCTA.resolve(hasOfferCopy: false, quote: nil).label, "Turn On the Autopilot")
     }
 
     // MARK: - ReceiptHeadline — Receipt.tsx:39-48

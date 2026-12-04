@@ -15,6 +15,7 @@ func TestPlannedStart(t *testing.T) {
 	// (testdata/fixtures/usage-cool.json).
 	idle := &UsageSnapshot{Buckets: []Bucket{{Kind: "session", Percent: 0}, {Kind: "weekly_all", Percent: 20}}}
 	openNoEnd := &UsageSnapshot{Buckets: []Bucket{{Kind: "session", Active: true}}}
+	early := func() *time.Time { v := time.Date(2026, 11, 2, 6, 0, 0, 0, time.UTC); return &v }()
 
 	cases := []struct {
 		name   string
@@ -34,6 +35,17 @@ func TestPlannedStart(t *testing.T) {
 		{"one-tap never inside an open window", WindowPlan{NextAt: at(17, 0)}, open, at(18, 30).Add(StartMargin), true},
 		{"one-tap without a snapshot", WindowPlan{NextAt: at(18, 30)}, nil, at(18, 30).Add(StartMargin), true},
 		{"empty plan", WindowPlan{}, open, time.Time{}, false},
+		// Working hours (09:00–20:00): a reset in the evening waits for the
+		// morning; all day starts it at the reset.
+		{"rolling: an evening reset waits for 09:00", WindowPlan{Rolling: true},
+			&UsageSnapshot{Buckets: []Bucket{{Kind: "five_hour", Percent: 40, ResetsAt: at(21, 15), Active: true}}},
+			time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), true},
+		{"rolling all day: the evening reset starts at once", WindowPlan{Rolling: true, AllDay: true},
+			&UsageSnapshot{Buckets: []Bucket{{Kind: "five_hour", Percent: 40, ResetsAt: at(21, 15), Active: true}}},
+			at(21, 15).Add(StartMargin), true},
+		{"rolling: an early reset waits until 09:00 the same day", WindowPlan{Rolling: true},
+			&UsageSnapshot{Buckets: []Bucket{{Kind: "five_hour", Percent: 40, ResetsAt: early, Active: true}}},
+			time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), true},
 	}
 	for _, tc := range cases {
 		got, ok := PlannedStart(now, tc.plan, tc.snap)

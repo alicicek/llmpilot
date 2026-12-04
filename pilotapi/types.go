@@ -160,4 +160,16 @@ type AutopilotConfig struct {
 	ThresholdPercent float64 `json:"threshold_percent,omitempty"` // >0 = fixed mode at this percent
 	CooldownMinutes  int     `json:"cooldown_minutes,omitempty"`  // default 15
 	RunwayMinutes    int     `json:"runway_minutes,omitempty"`    // adaptive floor, default 8
+	// PausedUntil pauses the autopilot until a moment — a pause always has
+	// an end, so it can never be mistaken for "off".
+	PausedUntil *time.Time `json:"paused_until,omitempty"`
+	// PreferExpiring: among accounts with room, switch to the one whose
+	// weekly limit resets soonest, so quota about to expire gets used. nil
+	// means on (the default); false turns it off.
+	PreferExpiring *bool `json:"prefer_expiring,omitempty"`
+}
+
+// Paused reports whether the autopilot is paused at now.
+func (c AutopilotConfig) Paused(now time.Time) bool {
+	return c.PausedUntil != nil && now.Before(*c.PausedUntil)
 }

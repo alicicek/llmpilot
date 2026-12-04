@@ -1,12 +1,33 @@
 import Foundation
 
 /// One live notification delivered over GET /v1/notices — the wire shape of
-/// `internal/daemon/notices.go`'s `Notice` struct (`{id, at, title, body}`).
+/// `internal/daemon/notices.go`'s `Notice`. Four kinds and nothing else:
+/// needs_you | stopped | switched | cant_act. The title is the fact.
 struct Notice: Decodable, Equatable, Sendable {
     var id: String
     var at: Date
+    var kind: String? = nil
     var title: String
     var body: String
+    /// Threads an account's notices together in Notification Center.
+    var accountID: String? = nil
+    /// time_sensitive | active | passive
+    var level: String? = nil
+    var sound: Bool? = nil
+    var action: NoticeAction? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case id, at, kind, title, body, level, sound, action
+        case accountID = "account_id"
+    }
+}
+
+/// A notice's one button. id: switch | switch_back | sign_in | add_account |
+/// make_switchable — the same actions the app's own controls run.
+struct NoticeAction: Decodable, Equatable, Sendable {
+    var id: String
+    var title: String
+    var target: String? = nil
 }
 
 /// Parses `/v1/notices`'s SSE stream into a sequence of `Notice`s. Mirrors
@@ -40,7 +61,7 @@ enum NoticeStream {
                     var req = URLRequest(url: base.appendingPathComponent("v1/notices"))
                     req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                     req.timeoutInterval = 3600 * 24
-                    let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+                    let (bytes, resp) = try await DaemonSession.shared.bytes(for: req)
                     guard (resp as? HTTPURLResponse)?.statusCode == 200 else {
                         throw DaemonError.down
                     }

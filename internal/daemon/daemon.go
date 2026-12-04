@@ -123,6 +123,10 @@ type AdoptFn func(ctx context.Context, d detect.Detected, label string) (store.A
 // Daemon owns the poll loop and the state served to surfaces. Zero-value
 // fields get safe defaults in Run.
 type Daemon struct {
+	// Rhythm turns on the half-hourly scan of Claude Code logs that shapes
+	// weekly forecasts (rhythm.go). The real daemon sets it; tests that
+	// call Run leave it off, so they never read the developer's own logs.
+	Rhythm bool
 	Store  *store.Store
 	Fetch  Fetcher
 	Switch Switcher
@@ -149,6 +153,9 @@ type Daemon struct {
 	Pilot       pilotapi.Policy
 	NotifyUser  UserNotifier
 	ActiveEmail ActiveEmailFn
+	// Notify delivers a full notice (kind, level, action) — production wires
+	// it to NoticeDispatcher. nil falls back to NotifyUser's title/body.
+	Notify func(ctx context.Context, n Notice)
 
 	// TierMultiplier reports an account's plan usage-multiple of Pro (1,
 	// 5, 20; 0 = unknown) via the claudecfg adapter — the adaptive
@@ -158,6 +165,18 @@ type Daemon struct {
 	// non-active fleet account's tier is not on disk anywhere). nil =
 	// always unknown.
 	TierMultiplier func(ctx context.Context, acct store.Account) int
+
+	// PlanLabel names the ACTIVE account's Claude plan ("Pro", "Max",
+	// "Ultra"; "" unknown) for the glance — same adapter, same never-guess
+	// rule as TierMultiplier. nil = never shown.
+	PlanLabel func(ctx context.Context, acct store.Account) string
+
+	// PolicyFor builds the rotation policy from the CURRENT rule set. With
+	// it the daemon re-reads config.json on every decision, so turning the
+	// autopilot off (or changing its timing) in Settings applies on the
+	// next poll — Pilot alone freezes the rules read at startup. nil =
+	// Pilot as built.
+	PolicyFor func(pilotapi.Params) pilotapi.Policy
 
 	// AutoSwitch is the UNATTENDED counterpart of Switch, used for every
 	// autopilot-initiated rotation of a non-stale target. Same swap, same
@@ -242,6 +261,10 @@ type Daemon struct {
 	StashAdopt   func(ctx context.Context, fingerprint, label string) (store.Account, error)
 	StashDiscard func(ctx context.Context, fingerprint string) error
 
+	// Rename gives an account a new display name (nil = 501). It owns the
+	// name's validation and the registry write.
+	Rename func(ctx context.Context, accountID, label string) (store.Account, error)
+
 	// WebFS is the embedded cockpit (web.Dist()); nil = API only.
 	WebFS fs.FS
 
@@ -314,6 +337,14 @@ type Daemon struct {
 	// cadence re-fills it far below the ceiling.
 	pollTimes  map[string][]time.Time
 	tokenNotes map[string]string
+	// spend is each account's usage-credit spending from its last poll.
+	// In memory only, never written under the store home (store.Spend).
+	spend map[string]*store.Spend
+	// rhythm is the person's hour-of-week activity shape (rhythm.go),
+	// refreshed off the request path; nil until the first scan.
+	rhythm *rhythm
+	// scanMu serialises log scans (History's endpoint, the rhythm).
+	scanMu sync.Mutex
 	// quarantine marks accounts with a provably dead refresh-token lineage
 	// (accountID → dead lineage fingerprint). Phase 1 never populates it —
 	// dead lineages are only discoverable by an activation attempt (the
@@ -347,12 +378,18 @@ type Daemon struct {
 	planTries           map[string]*planTry  // window-plan start bookkeeping per account
 	heldUntil           time.Time            // the Mac is kept awake until here for a planned start
 	planMu              sync.Mutex           // serializes window-plan read-modify-writes
-	paceNoticed         map[string]time.Time // per account: the window (reset) whose pace notice went out
+	weekMu              sync.Mutex           // serializes cache/week.json read-modify-writes
+	noticed             map[string]time.Time // notice policy dedupe: key → when it last fired
 	planLicenceAt       time.Time            // when the start loop last read the licence (wall clock)
 	planLicenceOK       bool                 // what it said
 	checkoutOutcome     string               // live checkout's back-out verdict: "" | declined | abandoned
 	checkoutPollGen     int                  // verdict generation — writes and the new-press clear share d.mu
 	cooldown            map[string]coolState // per-account 429 gate (usage+refresh share Anthropic's limit)
+	hold                *Hold                // the user's veto of the next switch away from one account
+	recent              *SwitchReceipt       // the last autopilot switch, while Switch Back is open
+	sticky              map[string]stickyVal // two-poll hysteresis for projected glance figures
+	glanceLicenceAt     time.Time            // when the glance last read the autopilot licence
+	glanceLicenceOK     bool                 // what it said
 
 	// history is the in-memory burn-rate ring per (account, bucket kind+
 	// scope) — GET /v1/history. Deliberately NOT persisted: a restart is an
@@ -391,12 +428,28 @@ type HistorySample struct {
 	Percent float64   `json:"percent"`
 }
 
+// NoteSpend records an account's usage-credit spending from a poll's
+// document (nil: the document had none, so nothing is shown). The fetcher
+// calls it; the figure lives in memory only.
+func (d *Daemon) NoteSpend(accountID string, s *store.Spend) {
+	d.init()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if s == nil {
+		delete(d.spend, accountID)
+		return
+	}
+	c := *s
+	d.spend[accountID] = &c
+}
+
 func (d *Daemon) init() {
 	d.once.Do(func() {
 		d.nextPoll = map[string]time.Time{}
 		d.lastPolled = map[string]time.Time{}
 		d.pollTimes = map[string][]time.Time{}
 		d.tokenNotes = map[string]string{}
+		d.spend = map[string]*store.Spend{}
 		d.quarantine = map[string]string{}
 		d.stale = map[string]time.Time{}
 		d.lastWatchOnly = map[string]time.Time{}
@@ -436,6 +489,11 @@ type AccountState struct {
 	Stale     bool                 `json:"stale,omitempty"`
 	// Forecasts is the open 5-hour window's pace and wall (forecast.go).
 	Forecasts []BucketForecast `json:"forecasts,omitempty"`
+	// Lane is the account's status word, the same on every surface.
+	Lane *Lane `json:"lane,omitempty"`
+	// Spend is this month's usage-credit spending, from the last poll —
+	// absent until a poll has read it, or when the endpoint omits it.
+	Spend *store.Spend `json:"spend,omitempty"`
 }
 
 // State is the full document served at GET /v1/state and pushed over SSE.
@@ -468,6 +526,12 @@ type State struct {
 	// Version is the build of the daemon PROCESS answering this request.
 	Version string    `json:"version,omitempty"`
 	AsOf    time.Time `json:"as_of"`
+	// Glance is the five-state answer every glance surface shows (nil for
+	// an empty fleet).
+	Glance *Glance `json:"glance,omitempty"`
+
+	// glanceDoc is the status line's cache copy of the same answer.
+	glanceDoc store.GlanceDoc
 }
 
 // State assembles the current state from the store's caches.
@@ -499,6 +563,7 @@ func (d *Daemon) State(ctx context.Context) (State, error) {
 		d.mu.Lock()
 		note := d.tokenNotes[a.ID]
 		_, stale := d.stale[a.ID]
+		spend := d.spend[a.ID]
 		d.mu.Unlock()
 		// Pinned is DERIVED here, never read from the registry file: an
 		// account is pinned when it lives in its own config dir, which is the
@@ -510,10 +575,17 @@ func (d *Daemon) State(ctx context.Context) (State, error) {
 			a.Pinned = true
 		}
 		st.Accounts = append(st.Accounts, AccountState{Account: a, Snapshot: snap, TokenNote: note, Stale: stale,
-			Forecasts: d.forecasts(a.ID, snap, time.Now())})
+			Forecasts: d.forecasts(a.ID, snap, time.Now()), Spend: spend})
 	}
 	if d.Active != nil {
 		st.ActiveID = d.Active(ctx)
+	}
+	g, lanes, doc := d.glanceFor(ctx, st.Accounts, st.ActiveID, time.Now())
+	st.Glance, st.glanceDoc = g, doc
+	for i := range st.Accounts {
+		if l, ok := lanes[st.Accounts[i].ID]; ok {
+			st.Accounts[i].Lane = &l
+		}
 	}
 	// Stash: metadata only, [] when empty or unwired, dead lineages flagged
 	// so surfaces can say "needs a fresh sign-in" before an adopt attempt.
@@ -581,6 +653,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 		defer wt.Stop()
 		wakeTick = wt.C
 		d.wakeSync(ctx)
+	}
+	if d.Rhythm && d.Store != nil {
+		go d.rhythmLoop(ctx)
 	}
 	// One immediate pass so a fresh daemon serves data promptly.
 	d.pollDue(ctx)
@@ -909,17 +984,16 @@ func (d *Daemon) checkUnregistered(ctx context.Context, accs []store.Account) {
 			}
 		}
 	}
-	// The GUIs can adopt this now (P4 made adopt resolve by identity, so a
-	// new sign-in in the global dir is adoptable there) — the old copy sent
-	// the user to a terminal because the cockpit's adopt used to 409.
-	msg := email + " is signed in but not in the fleet — add it from Add account in the cockpit"
+	// The event keeps its "<email> " prefix: the restart dedupe above
+	// matches on it.
+	msg := email + " is signed in to Claude Code but isn't in llmpilot · add it with Add Account"
 	if err := d.Store.AppendEvent(store.Event{Kind: "unregistered", Message: msg}); err != nil {
 		d.Log.Error("append event", "err", err)
 	}
 	d.notify(ctx)
-	if d.NotifyUser != nil {
-		d.NotifyUser(ctx, "llmpilot", msg)
-	}
+	d.noticeCantAct(ctx, "unlisted|"+email, "", "Claude Code is on an unlisted account",
+		email+" isn't in llmpilot, so its limits aren't watched.",
+		&NoticeAction{ID: "add_account", Title: "Add Account"})
 	d.Log.Info("unregistered active account", "email", email)
 }
 
@@ -1001,8 +1075,7 @@ func (d *Daemon) pollOne(ctx context.Context, a store.Account) {
 	for _, b := range snap.Buckets {
 		d.appendHistory(historyKey(a.ID, b.Kind, b.Scope), HistorySample{At: now.UTC(), Percent: b.Percent})
 	}
-	d.checkThresholds(ctx, a, prev, snap)
-	d.checkPace(ctx, a, snap)
+	d.recordWeek(a.ID, snap.Buckets, now)
 	// A proven success is live data: any stale flag or note (rate-limit,
 	// stale) is over — nothing else clears them for an idle account.
 	staleCleared := d.clearStale(a.ID)
@@ -1021,6 +1094,10 @@ func (d *Daemon) pollOne(ctx context.Context, a store.Account) {
 		}
 	}
 	d.maybeRotate(ctx)
+	if st, err := d.State(ctx); err == nil {
+		d.checkWalls(ctx, st)
+		d.writeGlance(st.glanceDoc)
+	}
 }
 
 // enqueueEntitlementCheck piggybacks on proven successful network activity.
@@ -1113,6 +1190,11 @@ func (d *Daemon) QuarantineDeadLineage(ctx context.Context, id, fingerprint stri
 	d.setTokenNote(id, deadLineageNote)
 	d.Log.Warn("refresh-token lineage dead — quarantined until re-login", "account", id)
 	d.notify(ctx)
+	if a, ok := d.accountByID(id); ok {
+		d.noticeCantAct(ctx, "signin|"+id, id, a.Label+"'s sign-in expired",
+			"The autopilot can't switch to "+a.Label+" until you sign in again.",
+			&NoticeAction{ID: "sign_in", Title: "Sign In Again", Target: id})
+	}
 }
 
 // coolState is one account's rate-limit gate: no usage poll runs for the
@@ -1172,6 +1254,7 @@ func (d *Daemon) notify(ctx context.Context) {
 		return
 	}
 	d.events.publish(st)
+	d.writeGlance(st.glanceDoc)
 }
 
 // historyKey identifies one burn-rate ring: an account's one bucket kind at

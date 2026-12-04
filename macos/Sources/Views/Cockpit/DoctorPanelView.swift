@@ -117,7 +117,7 @@ final class DoctorPanelModel: ObservableObject {
             // 0 checks ran".
             guard !r.checks.isEmpty else {
                 report = nil
-                sweepErr = "the daemon answered without a single health check"
+                sweepErr = "llmpilot answered without running any checks"
                 return true
             }
             report = r
@@ -229,6 +229,17 @@ final class DoctorPanelModel: ObservableObject {
         }
     }
 
+    /// Findings that need a fix (warnings and criticals) — the "N to fix"
+    /// count. Notes and checks that couldn't run aren't something to fix.
+    var toFix: Int { report?.problems ?? 0 }
+
+    /// The first finding a button can fix — Today's one-line banner.
+    var firstFixable: DoctorFinding? {
+        report?.findings.first { f in
+            f.severity != "info" && { if case .none = remedyAction(for: f) { return false }; return true }()
+        }
+    }
+
     /// One action at a time: a switch or a move in flight greys every button.
     var actionBusy: Bool { busyFindingID != nil || move.busyDir != nil }
 
@@ -299,7 +310,7 @@ final class DoctorPanelModel: ObservableObject {
         if !notChecked.isEmpty {
             return "No problems found, but \(notChecked.count) of \(report.checks.count) checks could not run"
         }
-        return "This report does not add up — llmpilot cannot confirm the fleet is healthy."
+        return "This report doesn't add up — llmpilot can't confirm your accounts are healthy."
     }
 
     /// DoctorPanel.tsx:200-203's not-checked header — singular/plural
@@ -362,12 +373,10 @@ struct DoctorPanelView: View {
     private func sweepFailureBox(_ message: String) -> some View {
         CockpitWarnBox {
             VStack(alignment: .leading, spacing: 2) {
-                Text("llmpilot could not check the fleet")
+                Text("llmpilot couldn't run its checks")
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundColor(CockpitTheme.warn)
-                (Text("\(message) — nothing below is a clean bill of health. Run ")
-                    + Text("llmpilot doctor").font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    + Text(" in a terminal to see what llmpilot found and what fixes it."))
+                Text("\(message) — nothing here is a clean bill of health. Try again in a moment.")
                     .font(.system(size: 11))
                     .foregroundColor(CockpitTheme.warn)
             }

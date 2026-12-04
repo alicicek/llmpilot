@@ -131,7 +131,9 @@ bucket starts).`,
 				return fmt.Errorf("%s has no 5-hour limit, so there is no window for a daily time to start", acct.Label)
 			}
 			for _, sc := range scheds {
-				if sc.ID == sched.ID {
+				// By account and time as well as ID: the ID is built
+				// from the account's name, which can change.
+				if sc.ID == sched.ID || (sc.AccountID == sched.AccountID && sc.Hour == sched.Hour && sc.Minute == sched.Minute) {
 					fmt.Fprintf(cmd.OutOrStdout(), "already scheduled: %s\n", sc.ID)
 					return nil
 				}
@@ -317,13 +319,6 @@ func logCmd() *cobra.Command {
 	}
 	cmd.Flags().IntVarP(&n, "lines", "n", 50, "how many recent events")
 	return cmd
-}
-
-// macNotify posts a notification-center banner. Body/title are our own
-// generated strings; %q escaping matches AppleScript string literals.
-func macNotify(ctx context.Context, title, body string) {
-	script := fmt.Sprintf("display notification %q with title %q", body, title)
-	_ = exec.CommandContext(ctx, "osascript", "-e", script).Run()
 }
 
 // holdAwake keeps the Mac out of idle sleep (and system sleep on power) for

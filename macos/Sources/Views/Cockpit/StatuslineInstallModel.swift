@@ -86,12 +86,12 @@ final class StatuslineInstallModel: ObservableObject {
 }
 
 enum StatuslineInstallCopy {
-    static let button = "Install status line"
+    static let button = "Install Status Line"
     static let working = "Installing…"
     static let keepBoth = "Keep both"
     static let replaceIt = "Replace it"
     static let cancel = "Cancel"
-    static let failed = "Install failed — the daemon didn't take it."
+    static let failed = "The status line didn't install. Try again."
 
     /// Shown with the two consent buttons. Names the rule, not the tool:
     /// the doctor note beside it already says whose line it is. Names the

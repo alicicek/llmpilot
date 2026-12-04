@@ -66,7 +66,7 @@ final class FleetViewModelTests: XCTestCase {
         api.stateResult = .failure(DaemonError.down)
         await XCTAssertThrowsErrorAsync(try await model.refresh())
         // Only the connect loop may declare down once live — a transient
-        // action-path failure must not flash "daemon not running".
+        // action-path failure must not flash the not-watching line.
         XCTAssertEqual(model.status, .live)
     }
 
@@ -100,10 +100,10 @@ final class FleetViewModelTests: XCTestCase {
         api.stateResult = .success(Fixtures.twoAccounts())
         let model = makeModel(api)
         try await model.refresh()
-        XCTAssertEqual(model.displayName(for: model.accounts[1]), "b@example.dev")
+        XCTAssertEqual(model.displayName(for: model.accounts[1]), "b")
         model.privacyMode = true
-        XCTAssertEqual(model.displayName(for: model.accounts[0]), "acct 1/2")
-        XCTAssertEqual(model.displayName(for: model.accounts[1]), "acct 2/2")
+        XCTAssertEqual(model.displayName(for: model.accounts[0]), "Account 1")
+        XCTAssertEqual(model.displayName(for: model.accounts[1]), "Account 2")
     }
 
     func testStaleLabelAppearsPastFiveMinutes() async throws {
@@ -129,15 +129,6 @@ final class FleetViewModelTests: XCTestCase {
         let model = makeModel(api)
         try await model.refresh()
         XCTAssertNil(model.staleLabel)
-    }
-
-    func testIconGaugeUsesActiveAccountWorstWeekly() async throws {
-        let api = StubAPI()
-        api.stateResult = .success(Fixtures.twoAccounts())
-        let model = makeModel(api)
-        try await model.refresh()
-        XCTAssertEqual(model.iconGauge.session, 23)
-        XCTAssertEqual(model.iconGauge.weekly, 67) // max(weekly_all 41, Fable 67)
     }
 
     func testEmptyFleetTriggersDetect() async throws {

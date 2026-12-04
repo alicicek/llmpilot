@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/alicicek/llmpilot/internal/store"
@@ -25,11 +26,22 @@ var ErrReviveNotProven = errors.New("live sign-in not proven")
 // threshold, nowhere to go) surfaces as one de-spammed event instead of
 // silence.
 func (d *Daemon) maybeRotate(ctx context.Context) {
-	if d.Pilot == nil || d.Switch == nil || d.Active == nil {
+	if (d.Pilot == nil && d.PolicyFor == nil) || d.Switch == nil || d.Active == nil {
 		return
 	}
 	if d.EntitlementAllowed != nil && !d.EntitlementAllowed("autopilot", time.Now()) {
 		return
+	}
+	if _, err := d.Store.Config(); err != nil {
+		d.Log.Warn("config unreadable — autopilot defaults", "err", err)
+	}
+	params, cfg := d.policyParams()
+	if cfg.Autopilot.Paused(time.Now()) {
+		return
+	}
+	pilot := d.Pilot
+	if d.PolicyFor != nil {
+		pilot = d.PolicyFor(params)
 	}
 	accs, err := d.Store.Accounts()
 	if err != nil {
@@ -37,6 +49,11 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 		return
 	}
 	activeID := d.Active(ctx)
+	if d.activeHold(activeID, time.Now()) != nil {
+		// The user held this switch: the autopilot stays out of it until
+		// the hold lapses (its limit resets) or they move themselves.
+		return
+	}
 	d.mu.Lock()
 	quarantined := make(map[string]bool, len(d.quarantine))
 	for id := range d.quarantine {
@@ -99,7 +116,7 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 	d.mu.Lock()
 	last := d.lastSwitch
 	d.mu.Unlock()
-	dec := d.Pilot.Decide(time.Now(), activeID, last, cands)
+	dec := pilot.Decide(time.Now(), activeID, last, cands)
 	if dec == nil {
 		return
 	}
@@ -114,7 +131,7 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 			kind = dec.Reason
 		}
 		d.holdOnce(ctx, "hold|"+dec.From.ID+"|"+kind,
-			store.Event{Kind: "autopilot_hold", AccountID: dec.From.ID, Message: dec.Reason})
+			store.Event{Kind: "autopilot_hold", AccountID: dec.From.ID, Message: holdWhy(cands, dec, params, time.Now())})
 		d.noticeWatchOnlyHeadroom(ctx, dec)
 		return
 	}
@@ -155,7 +172,8 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 		}
 		sw = d.Revive
 	}
-	ev := store.Event{Kind: "autoswitch", AccountID: dec.To.ID, Message: dec.Reason}
+	why, _ := switchWhy(cands, dec.From.ID, dec.To.ID, params, time.Now())
+	ev := store.Event{Kind: "autoswitch", AccountID: dec.To.ID, Message: "Switched to " + dec.To.Label + " · " + why}
 	if err := sw(ctx, dec.To.ID); err != nil {
 		if errors.Is(err, ErrReviveNotProven) {
 			// A designed hold, not a failure: the target's credential could
@@ -169,7 +187,12 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 		}
 		d.Log.Error("auto-switch", "to", dec.To.ID, "err", err)
 		ev.Kind = "autoswitch_failed"
-		ev.Message = dec.Reason + " — FAILED: " + err.Error()
+		ev.Message = "Couldn't switch to " + dec.To.Label + " · " + plainCause(err) + ". You're still on " + dec.From.Label + "."
+	} else {
+		now := time.Now()
+		d.mu.Lock()
+		d.recent = &SwitchReceipt{From: dec.From.ID, To: dec.To.ID, At: now, Why: why, BackUntil: now.Add(switchBackFor)}
+		d.mu.Unlock()
 	}
 	// A persistently broken swap retries every cooldown: the SAME failure
 	// logs but doesn't re-spam the event log and notification center
@@ -193,8 +216,11 @@ func (d *Daemon) maybeRotate(ctx context.Context) {
 		d.Log.Error("append event", "err", err)
 	}
 	d.notify(ctx)
-	if d.NotifyUser != nil {
-		d.NotifyUser(ctx, "llmpilot", ev.Message)
+	if ev.Kind == "autoswitch" {
+		d.noticeSwitched(ctx, dec.From, dec.To, why)
+	} else {
+		d.noticeCantAct(ctx, "switch|"+dec.To.ID, dec.To.ID, "Couldn't switch to "+dec.To.Label,
+			strings.TrimPrefix(ev.Message, "Couldn't switch to "+dec.To.Label+" · "), nil)
 	}
 	d.Log.Info("autopilot", "event", ev.Kind, "msg", ev.Message)
 }
@@ -263,16 +289,16 @@ func (d *Daemon) noticeWatchOnlyHeadroom(ctx context.Context, dec *pilotapi.Deci
 	}
 	// Named from the resolved registry row, not the in-flight decision —
 	// the row is the daemon's own truth (reviewer N2).
-	msg := fresh.Label + " has headroom, but it's watch-only — move it into the fleet and the autopilot can use it"
+	msg := fresh.Label + " has room, but it's watched · make it switchable and the autopilot can use it"
 	if err := d.Store.AppendEvent(store.Event{Kind: "watch_only_headroom", AccountID: lane.ID, Message: msg}); err != nil {
 		// The event is the durable dedupe memory — losing it risks a repeat
 		// nudge after a restart, never silence. Notify anyway.
 		d.Log.Error("append event", "err", err)
 	}
 	d.notify(ctx)
-	if d.NotifyUser != nil {
-		d.NotifyUser(ctx, "llmpilot", msg)
-	}
+	d.noticeCantAct(ctx, "watched|"+lane.ID, lane.ID, fresh.Label+" has room, but it's watched",
+		"The autopilot can't switch to "+fresh.Label+". Make it switchable in llmpilot.",
+		&NoticeAction{ID: "make_switchable", Title: "Make Switchable", Target: lane.ID})
 	d.Log.Info("watch-only headroom notice", "account", lane.ID)
 }
 
@@ -306,4 +332,80 @@ func (d *Daemon) holdOnce(ctx context.Context, key string, ev store.Event) {
 	}
 	d.notify(ctx)
 	d.Log.Info("autopilot", "event", ev.Kind, "msg", ev.Message)
+}
+
+// switchWhy is the receipt every autopilot switch carries: why now, why this
+// account, and when the old one is back — "rin was ≈ 8 min from its 5-hour
+// limit · theo had 93% left · rin is back at 16:56". back is that last
+// moment, when known.
+func switchWhy(cands []pilotapi.Candidate, fromID, toID string, p pilotapi.Params, now time.Time) (string, *time.Time) {
+	var from, to *glanceAccount
+	for _, c := range cands {
+		ga := &glanceAccount{acct: c.Account, snap: c.Snapshot, stale: c.Stale, burn: c.Burn, tier: c.TierMultiplier}
+		switch c.Account.ID {
+		case fromID:
+			from = ga
+		case toID:
+			to = ga
+		}
+	}
+	var parts []string
+	var back *time.Time
+	if from != nil {
+		if l := binding(from, now); l != nil {
+			if l.WallAt != nil {
+				parts = append(parts, from.acct.Label+" was "+approx+approxDuration(l.WallAt.Sub(now))+" from its "+l.Name)
+			} else {
+				parts = append(parts, from.acct.Label+" reached "+pct(l.Percent)+" of its "+l.Name)
+			}
+			if t, ok := readyAt(from, p, now); ok {
+				back = &t
+			} else if l.ResetsAt != nil {
+				t := *l.ResetsAt
+				back = &t
+			}
+		}
+	}
+	if to != nil {
+		if l := binding(to, now); l != nil {
+			parts = append(parts, to.acct.Label+" had "+pct(100-l.Percent)+" left")
+		}
+	}
+	if from != nil && back != nil {
+		parts = append(parts, from.acct.Label+" is back at "+clock(*back, now, time.Local))
+	}
+	return strings.Join(parts, " · "), back
+}
+
+// plainCause turns a switch error into the clause a person reads after
+// "Couldn't switch to theo · ".
+func plainCause(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "It took too long"
+	case errors.Is(err, context.Canceled):
+		return "It was interrupted"
+	}
+	msg := strings.TrimRight(strings.TrimSpace(err.Error()), ".")
+	if msg == "" {
+		return "Something went wrong"
+	}
+	return strings.ToUpper(msg[:1]) + msg[1:]
+}
+
+// holdWhy words a hold for the Activity feed: "Couldn't switch · no other
+// account had room until 16:30 (kai)" — what happened and when it ends,
+// never the engine's own vocabulary.
+func holdWhy(cands []pilotapi.Candidate, dec *pilotapi.Decision, p pilotapi.Params, now time.Time) string {
+	if dec.HoldKind == "watch-only-headroom" && dec.PinnedHeadroom.ID != "" {
+		return "Couldn't switch · " + dec.PinnedHeadroom.Label + " has room, but it's watched"
+	}
+	in := glanceInputs{now: now, loc: time.Local, params: p, activeID: dec.From.ID}
+	for _, c := range cands {
+		in.accounts = append(in.accounts, glanceAccount{acct: c.Account, snap: c.Snapshot, stale: c.Stale})
+	}
+	if a, at := in.firstReady(); a != nil {
+		return "Couldn't switch · no other account had room until " + clock(at, now, time.Local) + " (" + a.acct.Label + ")"
+	}
+	return "Couldn't switch · no other account had room"
 }

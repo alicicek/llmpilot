@@ -359,3 +359,38 @@ func TestParseRetryAfter(t *testing.T) {
 		t.Errorf("overflow clamp: got %v, want %v", got, time.Duration(maxRetryAfterSeconds)*time.Second)
 	}
 }
+
+func TestParseSpendReadsMinorUnits(t *testing.T) {
+	// The observed 2026-07-08 document: credits off, nothing spent.
+	s := ParseSpend(fixture(t, "usage-a.json"))
+	if s == nil || s.Enabled || s.Used != 0 || s.Currency != "USD" || s.Limit != nil {
+		t.Fatalf("usage-a spend = %+v", s)
+	}
+	on := []byte(`{"spend":{"used":{"amount_minor":420,"currency":"GBP","exponent":2},
+		"limit":{"amount_minor":5000,"currency":"GBP","exponent":2},"percent":8,"enabled":true}}`)
+	s = ParseSpend(on)
+	if s == nil || !s.Enabled || s.Used != 4.2 || s.Currency != "GBP" || s.Limit == nil || *s.Limit != 50 {
+		t.Fatalf("enabled spend = %+v", s)
+	}
+	// One meter: extra_usage's own switch doesn't turn on spend's amount.
+	mixed := []byte(`{"spend":{"used":{"amount_minor":0,"currency":"GBP","exponent":2},"enabled":false},
+		"extra_usage":{"is_enabled":true}}`)
+	if s := ParseSpend(mixed); s == nil || s.Enabled {
+		t.Fatalf("mixed meters = %+v, want spend's own switch (off)", s)
+	}
+}
+
+func TestParseSpendNeverInventsAZero(t *testing.T) {
+	for name, doc := range map[string]string{
+		"no block":        `{"limits":[]}`,
+		"no amount":       `{"spend":{"used":{"currency":"USD","exponent":2},"enabled":true}}`,
+		"no exponent":     `{"spend":{"used":{"amount_minor":5,"currency":"USD"},"enabled":true}}`,
+		"no currency":     `{"spend":{"used":{"amount_minor":5,"exponent":2},"enabled":true}}`,
+		"not json":        `<html>`,
+		"legacy doc only": string(fixture(t, "usage-cool.json")),
+	} {
+		if s := ParseSpend([]byte(doc)); s != nil {
+			t.Errorf("%s: got %+v, want nil", name, s)
+		}
+	}
+}

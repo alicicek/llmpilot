@@ -2,18 +2,21 @@
 
 ## Is this allowed under Anthropic's terms?
 
-It's a gray zone, and you should decide informed. Anthropic's policy (as of
-February 2026) limits the OAuth credential to *"ordinary use of Claude Code and
-native Anthropic applications."* The related ban on using it *"on behalf of
-their users"* is aimed at hosted SaaS proxies — a local, personal tool that only
-ever touches your own machine is not addressed either way. Running multiple Max
-plans and switching between them is not explicitly prohibited, but some
-multi-account users have reported automated account actions.
+You should decide informed. As of 2 November 2026, Anthropic's
+[legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
+says OAuth sign-in is *"designed to support ordinary use of Claude Code and
+other native Anthropic applications,"* and that *"developers may not collect,
+store, or intermediate Claude.ai credentials or session tokens — sign-in to a
+Claude account must complete through Anthropic's own flow."* It also says
+advertised limits *"assume ordinary, individual usage."*
 
-llmpilot never sends your credentials off your machine and adds no usage of its
-own beyond reading what Claude Code already does. That does not make the gray
-zone go away. If that risk isn't one you want to take, this isn't the tool for
-you — and that's a fair call.
+llmpilot's sign-in always completes through Anthropic's own flow, and it never
+sends a credential off your Mac. But to switch, it keeps a copy of each
+account's sign-in in your Keychain, and that is storing credentials. Anthropic
+hasn't said how its wording applies to a personal tool used only by the
+account's owner, and some people with several accounts have reported automated
+account actions. If that risk isn't one you want to take, this isn't the tool
+for you — and that's a fair call. This isn't legal advice.
 
 ## Does it need my Claude password or an API key?
 

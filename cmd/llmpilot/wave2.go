@@ -135,7 +135,7 @@ func findAccount(st *store.Store, key string) (store.Account, error) {
 }
 
 func switchCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "switch <label>",
 		Short: "swap the active Claude Code account (lock-first, backed up)",
 		Args:  cobra.ExactArgs(1),
@@ -159,6 +159,28 @@ func switchCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "back",
+		Short: "undo the autopilot's last switch (for 10 minutes after it)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			st, err := store.Open()
+			if err != nil {
+				return err
+			}
+			id, err := (&cli.Client{Home: st.Home()}).SwitchBack(cmd.Context())
+			if err != nil {
+				return err
+			}
+			label := id
+			if a, ferr := findAccount(st, id); ferr == nil {
+				label = a.Label
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "switched back to %s\n", label)
+			return nil
+		},
+	})
+	return cmd
 }
 
 func accountCmd() *cobra.Command {
@@ -273,7 +295,9 @@ func newGlobalSwitcher(st *store.Store) (*switcher.Switcher, error) {
 func newDaemon(st *store.Store) *daemon.Daemon {
 	ver := claudecfg.Version(context.Background(), claudecfg.ExecRunner)
 	sw, swErr := newGlobalSwitcher(st)
-	d := &daemon.Daemon{
+	var d *daemon.Daemon
+	d = &daemon.Daemon{
+		Rhythm:  true,
 		Store:   st,
 		Log:     slog.Default(),
 		Version: version,
@@ -283,7 +307,12 @@ func newDaemon(st *store.Store) *daemon.Daemon {
 				UserAgent: "claude-code/" + ver,
 				BaseURL:   sandboxUsageURL(),
 			}
-			return c.FetchUsage(ctx)
+			// One GET: the same document carries the credit spending.
+			buckets, spend, err := c.FetchUsageDoc(ctx)
+			if err == nil {
+				d.NoteSpend(a.ID, spend)
+			}
+			return buckets, err
 		},
 		Expiry: func(ctx context.Context, a store.Account) (time.Time, error) {
 			return daemonExpirySource(sw, a, activeEmail()).Expiry(ctx)
@@ -377,6 +406,7 @@ func newDaemon(st *store.Store) *daemon.Daemon {
 		}
 		d.StashAdopt = sw.AdoptStash
 		d.StashDiscard = sw.DiscardStash
+		d.Rename = sw.Rename
 		d.Pinned = accountIsPinned
 		wireLogin(d, st, sw)
 	}
@@ -420,6 +450,18 @@ func newDaemon(st *store.Store) *daemon.Daemon {
 		}
 		return acct.TierMultiplier()
 	}
+	d.PlanLabel = func(_ context.Context, a store.Account) string {
+		path := a.ConfigDir
+		if path == "" {
+			path = globalDirPath()
+		}
+		acct, err := claudecfg.DirAt(path).OAuthAccount()
+		if err != nil || acct == nil || !strings.EqualFold(acct.EmailAddress, a.Email) {
+			return ""
+		}
+		name, _ := acct.Plan()
+		return name
+	}
 	// Autopilot rotation: ON by default, tuned by config.json. A corrupt
 	// config is surfaced loudly and falls back to defaults — the brain never
 	// dies over a settings file. The engine itself is build-selected: source
@@ -450,15 +492,15 @@ func newDaemon(st *store.Store) *daemon.Daemon {
 			return daemon.EntitlementValidation{Status: status}, err
 		}
 		d.Pilot = prov.NewPolicy(pilotapi.ParamsFrom(cfg.Autopilot))
+		// Rebuilt from config.json on every decision, so Settings changes
+		// apply on the next poll rather than the next daemon start.
+		d.PolicyFor = prov.NewPolicy
 	}
 	if os.Getenv("LLMPILOT_TEST") == "" {
-		// Every NotifyUser call now goes through the fan-out dispatcher: a
-		// connected native app gets the notice live over SSE (GET
-		// /v1/notices, internal/daemon/notices.go); osascript only fires when
-		// nobody is subscribed at dispatch time. A headless install (no app
-		// ever connects) therefore behaves byte-identically to the pre-5B
-		// direct macNotify wiring — every notice takes the fallback path.
-		d.NotifyUser = d.NoticeDispatcher(macNotify)
+		// Every notice goes to the connected native app over GET
+		// /v1/notices (internal/daemon/notices.go). With no app connected —
+		// it's closed, or notifications are off — llmpilot stays silent.
+		d.Notify = d.NoticeDispatcher(nil)
 		if prov.Available {
 			armer := prov.NewArmer(pilotapi.ArmerConfig{Store: st, Log: slog.Default()})
 			d.WakeSync = armer.Sync
@@ -494,12 +536,12 @@ func newDaemon(st *store.Store) *daemon.Daemon {
 			}
 		}
 	} else {
-		// Tests get the SAME dispatcher/fan-out, with the sandbox stub as its
-		// fallback instead of macNotify — a test with an /v1/notices
+		// Tests get the SAME dispatcher/fan-out, with a logging stub as its
+		// fallback instead of silence — a test with an /v1/notices
 		// subscriber proves the fan-out, and one with none proves the stub
 		// still fires, all without ever risking a real banner.
-		d.NotifyUser = d.NoticeDispatcher(func(_ context.Context, title, body string) {
-			slog.Info("notification (sandbox, not shown)", "title", title, "body", body)
+		d.Notify = d.NoticeDispatcher(func(_ context.Context, n daemon.Notice) {
+			slog.Info("notification (sandbox, not shown)", "kind", n.Kind, "title", n.Title, "body", n.Body)
 		})
 	}
 	return d

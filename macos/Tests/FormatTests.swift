@@ -34,6 +34,6 @@ final class FormatTests: XCTestCase {
     }
 
     func testAlias() {
-        XCTAssertEqual(Format.alias(index: 1, of: 4), "acct 2/4")
+        XCTAssertEqual(Format.alias(index: 1), "Account 2")
     }
 }

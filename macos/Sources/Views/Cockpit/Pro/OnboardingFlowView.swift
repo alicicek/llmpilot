@@ -180,7 +180,7 @@ enum OnboardingAccountsCopy {
     /// points at the example lane rendered directly beneath the list.
     static let emptySteps = [
         "Sign in with your browser",
-        "llmpilot adds the account to your fleet",
+        "llmpilot adds the account",
         "Its limit bars go live here in seconds",
     ]
 
@@ -316,7 +316,7 @@ struct OnboardingSwitchStepView: View {
                     .lineSpacing(CockpitTheme.Onboarding.headlineLineSpacing)
                     .foregroundColor(CockpitTheme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text("Watch it happen on \(masked ? "a demo fleet" : "your own accounts"). Nothing switches until you turn it on.")
+                Text("Watch it happen on \(masked ? "demo accounts" : "your own accounts"). Nothing switches until you turn it on.")
                     .font(CockpitTheme.Onboarding.lede)
                     .lineSpacing(CockpitTheme.Onboarding.ledeLineSpacing)
                     .foregroundColor(CockpitTheme.sec)

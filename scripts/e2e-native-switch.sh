@@ -208,11 +208,11 @@ echo "== app launched (pid $APP_PID) — waiting for the native cockpit window =
 WINDOW=""
 for _ in $(seq 1 30); do
   WINDOW=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get name of windows" 2>/dev/null || true)
-  case "$WINDOW" in "llmpilot"|"llmpilot, "*|*", llmpilot"|*", llmpilot, "*) break ;; esac
+  case "$WINDOW" in "Today"|"Today, "*|*", Today"|*", Today, "*) break ;; esac
   sleep 1
 done
 case "$WINDOW" in
-  "llmpilot"|"llmpilot, "*|*", llmpilot"|*", llmpilot, "*) echo "== native cockpit window open (AX: windows = $WINDOW) ==" ;;
+  "Today"|"Today, "*|*", Today"|*", Today, "*) echo "== native cockpit window open (AX: windows = $WINDOW) ==" ;;
   *) echo "E2E NATIVE-SWITCH: FAIL — no native cockpit window (AX: '$WINDOW')"; tail -20 "$ROOT/app.log"; exit 1 ;;
 esac
 
@@ -224,7 +224,7 @@ osa_axpress() {
 tell application "System Events"
   set targetProc to first process whose unix id is $APP_PID
   tell targetProc
-    set win to window "llmpilot"
+    set win to window "Today"
     set theElems to entire contents of win
     repeat with elem in theElems
       try
@@ -245,7 +245,7 @@ osa_click() {
 tell application "System Events"
   set targetProc to first process whose unix id is $APP_PID
   tell targetProc
-    set win to window "llmpilot"
+    set win to window "Today"
     set theElems to entire contents of win
     repeat with elem in theElems
       try
@@ -266,7 +266,7 @@ osa_coord_click() {
 tell application "System Events"
   set targetProc to first process whose unix id is $APP_PID
   tell targetProc
-    set win to window "llmpilot"
+    set win to window "Today"
     set theElems to entire contents of win
     repeat with elem in theElems
       try

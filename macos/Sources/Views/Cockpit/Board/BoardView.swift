@@ -29,7 +29,11 @@ struct BoardView: View {
     var onDelete: (String) -> Void = { _ in }
     var onFullyBooked: (String) -> Void = { _ in }
     /// Rolling on/off or a one-tap start for an account (nil cancels it).
-    var onPlan: (_ accountID: String, _ rolling: Bool, _ nextAt: Date?) -> Void = { _, _, _ in }
+    var onPlan: (_ accountID: String, _ rolling: Bool, _ nextAt: Date?, _ allDay: Bool) -> Void = { _, _, _, _ in }
+    /// Opens an account in the inspector (a click on its name).
+    var onInspect: (String) -> Void = { _ in }
+    /// Privacy names by account id ("Account 2") while emails are hidden.
+    var names: [String: String] = [:]
     /// Width of whatever the integrator lays over the board's trailing
     /// edge (the Inspector while a schedule is selected). Subtracted from
     /// the measured width before the track is derived, so the 24h axis
@@ -89,6 +93,7 @@ struct BoardView: View {
                             }
                         }
                     }
+                    handoffConnector(trackPx: trackPx)
                     BoardNowLine(nowMinutes: nowMinutes, totalHeight: totalHeight)
                 }
                 .frame(width: BoardGeometry.headerPx + trackPx, height: totalHeight, alignment: .topLeading)
@@ -118,7 +123,9 @@ struct BoardView: View {
                 plan: plan,
                 planEnabled: (canSchedule && !noFive) || plan?.rolling == true || plan?.nextAt != nil,
                 hasDailyTimes: !sched.isEmpty,
-                onPlan: { rolling, nextAt in onPlan(account.id, rolling, nextAt) })
+                onPlan: { rolling, nextAt, allDay in onPlan(account.id, rolling, nextAt, allDay) },
+                onInspect: { onInspect(account.id) },
+                privacyName: names[account.id])
                 .fixedSize(horizontal: false, vertical: true)
                 .background(GeometryReader { g in
                     Color.clear.preference(key: LaneColumnHeightKey.self, value: [account.id: g.size.height])
@@ -149,7 +156,7 @@ struct BoardView: View {
                 rollingStarts: rolling && !noFive
                     ? RollingChain.starts(
                         reset: account.snapshot?.buckets.first { $0.kind == "session" || $0.kind == "five_hour" }?.resetsAt,
-                        now: Date())
+                        now: Date(), allDay: plan?.allDay == true)
                     : [],
                 emptyNote: noFive ? Self.noFiveNote(dailyTimes: sched.count) : nil,
                 noBooking: Self.noBookingReason(label: account.label, rolling: rolling, noFive: noFive),
@@ -160,6 +167,51 @@ struct BoardView: View {
             )
         }
         .frame(height: rowHeight(account.id), alignment: .top)
+    }
+
+    /// The vertical middle of a lane's pill row, in board coordinates.
+    private func laneMidY(_ accountID: String) -> Double? {
+        var y = 30.0
+        for a in state.accounts {
+            if a.id == accountID { return y + 34 + 15 }
+            y += rowHeight(a.id) + 1
+        }
+        return nil
+    }
+
+    /// A planned switch drawn as one object: a blue line from the account
+    /// you're on into the one you'll move to, at the moment it happens —
+    /// you see the handoff instead of working it out.
+    @ViewBuilder private func handoffConnector(trackPx: Double) -> some View {
+        if let plan = state.glance?.switchPlan,
+           plan.at.timeIntervalSinceNow < 24 * 3600,
+           let y0 = laneMidY(plan.from), let y1 = laneMidY(plan.to)
+        {
+            let minutes = BoardTime.minutesOfDay(boardTimeISOString(from: plan.at))
+            let x = BoardGeometry.headerPx + BoardGeometry.toPx(Double(minutes), trackPx: trackPx)
+            let to = names[plan.to] ?? state.accounts.first { $0.id == plan.to }?.label ?? plan.to
+            ZStack(alignment: .topLeading) {
+                Path { p in
+                    p.move(to: CGPoint(x: x, y: y0))
+                    p.addLine(to: CGPoint(x: x, y: y1))
+                }
+                .stroke(CockpitTheme.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                Circle().fill(CockpitTheme.accent).frame(width: 7, height: 7).position(x: x, y: y0)
+                Circle().fill(CockpitTheme.accent).frame(width: 7, height: 7).position(x: x, y: y1)
+                Text("→ \(to) ≈ \(Format.clock(plan.at))")
+                    .font(CockpitTheme.numeric(10, weight: .semibold))
+                    .foregroundColor(CockpitTheme.accTx)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(CockpitTheme.win))
+                    .fixedSize()
+                    .position(x: x + 6, y: (y0 < y1 ? y0 - 22 : y0 + 22))
+            }
+            .frame(width: BoardGeometry.headerPx + trackPx, height: totalHeight, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Planned switch to \(to) at about \(Format.clock(plan.at))")
+        }
     }
 
     /// web/src/board/Board.tsx `midWindowFor`: the lane's currently-active

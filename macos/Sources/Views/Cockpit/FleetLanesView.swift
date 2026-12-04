@@ -199,9 +199,12 @@ struct FleetLaneRow: View {
     /// The account has fixed daily times (paused while it rolls).
     var hasDailyTimes = false
     /// Rolling on/off, or a one-tap at a date (nil cancels it).
-    var onPlan: (_ rolling: Bool, _ nextAt: Date?) -> Void = { _, _ in }
+    var onPlan: (_ rolling: Bool, _ nextAt: Date?, _ allDay: Bool) -> Void = { _, _, _ in }
+    /// Opens this account in the inspector.
+    var onInspect: () -> Void = {}
+    /// "Account 2" while emails are hidden.
+    var privacyName: String? = nil
 
-    @Environment(\.colorScheme) private var colorScheme
     /// The switch's new position until the daemon's state agrees: it follows
     /// the click at once, and a second click cannot fire while the first is
     /// still on its way.
@@ -209,14 +212,6 @@ struct FleetLaneRow: View {
 
     private var sessionReset: Date? {
         account.snapshot?.buckets.first { $0.kind == "session" || $0.kind == "five_hour" }?.resetsAt
-    }
-
-    /// The reset the pace line measures against: the weekly one when the
-    /// account has no 5-hour limit.
-    private var paceReset: Date? {
-        account.noFiveHourLimit
-            ? account.snapshot?.buckets.first { $0.kind == "weekly_all" || $0.kind == "seven_day" }?.resetsAt
-            : sessionReset
     }
 
     /// LaneHeader.tsx:68 — a switch affordance renders only for a
@@ -229,160 +224,123 @@ struct FleetLaneRow: View {
         laneStale(accountStale: account.stale, snapshotAsOf: account.snapshot?.asOf, nowMinutes: nowMinutes)
     }
 
-    private var session: Bucket? {
-        account.snapshot?.buckets.first { $0.kind == "session" }
+    /// The lane's name: its label, the email only as a fallback (copy deck:
+    /// the label first; the email lives in the inspector).
+    private var name: String {
+        privacyName ?? (account.label.isEmpty ? account.email : account.label)
     }
 
-    private var statusLine: LaneStatusLine {
-        if account.noFiveHourLimit {
-            return LaneStatusLine(dot: stale ? .gray : .ok, text: "No 5-hour limit — only the weekly one")
+    /// One quiet tag word — never UPPERCASE, never a badge colour.
+    private var tag: String? {
+        if active { return "Now" }
+        if account.pinned { return "Watched" }
+        if account.lane?.status == "ready" { return "Ready" }
+        return nil
+    }
+
+    /// The lane's one status line: the binding limit only — the rest are
+    /// a quiet list beneath, never three bars with three reset times.
+    private var statusText: String {
+        let lane = account.lane
+        let b = lane?.binding
+        let figure: String? = b.map { limit in
+            var s = (limit.kind == "session" || limit.kind == "five_hour")
+                ? "\(Int(limit.percent))%"
+                : "\(LaneCopy.limitWord(limit)) \(Int(limit.percent))%"
+            if let r = limit.resetsAt { s += " · " + Format.resets(r) }
+            return s
         }
-        return laneStatusLine(session: session, stale: stale, nowMinutes: nowMinutes)
+        switch lane?.status {
+        case "signed_out": return "Sign-in expired · sign in again to use it"
+        case "stale": return [lane?.word, b.map { "\(Int($0.percent))%" }].compactMap { $0 }.joined(separator: " · ")
+        case "resting": return lane?.word ?? figure ?? ""
+        case "fresh": return "Fresh · a window starts with your next message"
+        case "ready":
+            if let b, b.kind == "session" || b.kind == "five_hour" {
+                return "\(Int(b.percent))% used" + (b.resetsAt.map { " · " + Format.resets($0) } ?? "")
+            }
+            return figure ?? "Ready"
+        default:
+            return figure ?? "Reading limits…"
+        }
     }
 
-    /// LaneHeader.tsx line 28: `(account.label || account.email || "?")`.
-    private var avatarInitial: String {
-        let source = account.label.isEmpty ? account.email : account.label
-        return String((source.isEmpty ? "?" : source).prefix(1)).uppercased()
-    }
-
-    /// BEHAVIOR: email with a label fallback when empty (the web always
-    /// renders `account.email` verbatim, but a blank lane identity is a
-    /// worse failure mode natively — fall back to the label).
-    private var displayEmail: String {
-        account.email.isEmpty ? account.label : account.email
+    /// Every other limit, one quiet line: "Weekly 61% · Fable 74%".
+    private var otherLimits: String? {
+        guard let snap = account.snapshot else { return nil }
+        let b = account.lane?.binding
+        let rest = snap.buckets.filter { bucket in
+            !(bucket.kind == b?.kind && (bucket.scope ?? "") == (b?.scope ?? ""))
+                && (bucket.resetsAt.map { $0 > Date() } ?? true)
+        }
+        guard !rest.isEmpty else { return nil }
+        return rest.map { "\(LaneCopy.shortName(kind: $0.kind, scope: $0.scope)) \($0.percentInt)%" }
+            .joined(separator: " · ")
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Circle()
-                .fill(avatarColor(id: account.id, dark: colorScheme == .dark))
-                .frame(width: 26, height: 26)
-                .overlay(
-                    Text(avatarInitial)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                )
-
-            VStack(alignment: .leading, spacing: 3) {
+            AvatarInitial(label: name, size: 26)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(displayEmail)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if active {
-                        Text("ACTIVE")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .tracking(0.4)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(CockpitTheme.okBg))
-                            .foregroundColor(CockpitTheme.okTx)
+                    Button(action: onInspect) {
+                        Text(name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
+                    .buttonStyle(.plain)
+                    .help(privacyName == nil ? "\(account.email) — show every limit (⌥⌘I)" : "Show every limit (⌥⌘I)")
+                    .accessibilityIdentifier("inspect-\(account.id)")
+                    if let tag {
+                        Text(tag)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(CockpitTheme.sec)
+                    }
+                    Spacer(minLength: 4)
                     if showSwitch {
-                        Button(action: { onSwitch(account.id) }) {
-                            Text(isSwitching ? "Switching…" : "Switch")
-                                .textCase(.uppercase)
-                                .font(.system(size: 9, weight: .bold))
-                                .tracking(0.4)
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 1)
-                                .foregroundColor(CockpitTheme.accTx)
-                                .background(Capsule().fill(CockpitTheme.accA))
-                                .overlay(Capsule().stroke(CockpitTheme.accBd, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                        // NATIVE IMPROVEMENT (deviation from LaneHeader.tsx,
-                        // which has no in-flight guard): disable every
-                        // switch button while ANY switch is in flight, not
-                        // just this lane's — closes the double-click race
-                        // the web leaves open. FleetViewModel.switchTo
-                        // already no-ops a second call; this just surfaces
-                        // that guard in the button state.
-                        .disabled(switchingID != nil)
-                        .opacity(switchingID != nil && !isSwitching ? 0.5 : 1)
-                        .accessibilityIdentifier("switch-\(account.id)")
-                        .accessibilityLabel("Switch to \(account.label.isEmpty ? account.email : account.label)")
-                        // LaneHeader.tsx:73 `data-tour="switch"` — the tour's
-                        // "move to an account with room" step.
-                        .tourAnchor("switch")
-                    }
-                    if account.pinned {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
-                            .foregroundColor(CockpitTheme.ter)
-                            .accessibilityLabel("pinned")
+                        Button(isSwitching ? "Switching…" : "Switch") { onSwitch(account.id) }
+                            .controlSize(.small)
+                            // Every switch button waits while ANY switch is
+                            // in flight — no double-click race.
+                            .disabled(switchingID != nil)
+                            .accessibilityIdentifier("switch-\(account.id)")
+                            .accessibilityLabel("Switch to \(name)")
+                            .tourAnchor("switch")
                     }
                 }
 
-                HStack(spacing: 5) {
-                    Circle().fill(statusLine.dot.color).frame(width: 6, height: 6)
-                    Text(statusLine.text)
-                        .font(.system(size: 10.5))
-                        .foregroundColor(CockpitTheme.sec)
+                Text(statusText)
+                    .font(CockpitTheme.numeric(11))
+                    .foregroundColor(CockpitTheme.sec)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("lane-status-\(account.id)")
+
+                if let b = account.lane?.binding, account.lane?.status != "fresh" {
+                    BulletMeter(used: b.percent, projected: b.projected, drained: stale)
+                        .frame(maxWidth: 170)
+                        .padding(.vertical, 2)
+                        .tourAnchor("runway", when: active)
+                }
+
+                if let others = otherLimits {
+                    Text(others)
+                        .font(CockpitTheme.numeric(10.5))
+                        .foregroundColor(CockpitTheme.ter)
                         .lineLimit(1)
                 }
-                // The status dot alone carries no information for VO —
-                // combine it into the same stop as the text it decorates.
-                .accessibilityElement(children: .combine)
 
                 if let note = account.tokenNote, !note.isEmpty {
                     Text(note)
-                        .font(.system(size: 10))
-                        .foregroundColor(tokenNoteSevere(note) ? CockpitTheme.crit : CockpitTheme.warn)
-                }
-
-                if let progressPercent = statusLine.progressPercent {
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(CockpitTheme.hairSoft)
-                        .frame(width: 128, height: 4)
-                        .overlay(alignment: .leading) {
-                            GeometryReader { geo in
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(stale ? CockpitTheme.grayDot : CockpitTheme.warnRaw)
-                                    .frame(width: geo.size.width * CGFloat(min(100, max(0, progressPercent))) / 100)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 1))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Time until reset")
-                        .accessibilityValue(statusLine.timeLeft ?? "\(Int(progressPercent.rounded()))%")
-                    if let timeLeft = statusLine.timeLeft {
-                        Text(timeLeft)
-                            .font(CockpitTheme.numeric(9.5))
-                            .foregroundColor(CockpitTheme.ter)
-                    }
-                }
-
-                if let snap = account.snapshot {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(snap.buckets.enumerated()), id: \.offset) { _, bucket in
-                            CockpitRunwayBar(bucket: bucket, refAsOf: snap.asOf, stale: stale)
-                        }
-                    }
-                    .padding(.top, 2)
-                    // LaneHeader.tsx:119 `data-tour={active ? "runway" :
-                    // undefined}` — only the ACTIVE lane's own numbers are
-                    // the tour's "this is your real usage" target.
-                    .tourAnchor("runway", when: active)
-                    if stale {
-                        Text(BoardTime.staleStamp(boardTimeISOString(from: snap.asOf), nowMinutes))
-                            .font(.system(size: 9.5))
-                            .foregroundColor(CockpitTheme.ter)
-                    }
-                }
-
-                if !stale, let pace = PaceLine.line(account.paceForecast, resetsAt: paceReset, now: Date()) {
-                    Text(pace.text)
                         .font(.system(size: 10.5))
-                        .foregroundColor(pace.warn ? CockpitTheme.warn : CockpitTheme.ter)
+                        .foregroundColor(tokenNoteSevere(note) ? CockpitTheme.crit : CockpitTheme.warn)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("pace-\(account.id)")
                 }
 
                 if !active, account.pinned {
                     Text(FleetCopy.watchedLane)
-                        .font(.system(size: 10))
+                        .font(.system(size: 10.5))
                         .foregroundColor(CockpitTheme.ter)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -404,7 +362,7 @@ struct FleetLaneRow: View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle(isOn: Binding(get: { rolling }, set: { on in
                 pendingRolling = on
-                onPlan(on, nil)
+                onPlan(on, nil, false)
             })) {
                 Text("Keep it rolling")
                     .font(.system(size: 10.5, weight: .semibold))
@@ -413,7 +371,7 @@ struct FleetLaneRow: View {
             .toggleStyle(.switch)
             .controlSize(.mini)
             .disabled(pendingRolling != nil)
-            .help("Starts a new 5-hour window the moment each one resets, day and night.")
+            .help("Starts a new 5-hour window the moment each one resets, between 09:00 and 20:00.")
             .accessibilityIdentifier("rolling-\(account.id)")
             .onChange(of: stored) { _ in pendingRolling = nil }
             // A refused change (no Pro, launchd said no) leaves the state as
@@ -430,15 +388,24 @@ struct FleetLaneRow: View {
                     .foregroundColor(CockpitTheme.ter)
                     .fixedSize(horizontal: false, vertical: true)
             } else if rolling {
+                Toggle(isOn: Binding(get: { plan?.allDay == true }, set: { on in onPlan(true, nil, on) })) {
+                    Text("Through the night")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(CockpitTheme.sec)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.mini)
+                .help("Also start windows between 20:00 and 09:00. Anthropic's limits assume ordinary, individual use.")
+                .accessibilityIdentifier("all-day-\(account.id)")
                 Text(PlanRow.rollingCaption(sessionReset: sessionReset, now: Date(), pausedDailyTimes: hasDailyTimes,
-                                            signedIn: active || account.pinned))
+                                            signedIn: active || account.pinned, allDay: plan?.allDay == true))
                     .font(.system(size: 10))
                     .foregroundColor(CockpitTheme.ter)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let oneTap = PlanRow.oneTap(plan: plan, sessionReset: sessionReset, now: Date()) {
                 switch oneTap {
                 case let .offer(at):
-                    Button("Start the next window at \(hm(at))") { onPlan(false, at) }
+                    Button("Start the next window at \(hm(at))") { onPlan(false, at, false) }
                         .buttonStyle(.link)
                         .font(.system(size: 10.5))
                         .accessibilityIdentifier("one-tap-\(account.id)")
@@ -447,7 +414,7 @@ struct FleetLaneRow: View {
                         Text("Next window starts \(hm(at))")
                             .font(.system(size: 10.5))
                             .foregroundColor(CockpitTheme.sec)
-                        Button("Cancel") { onPlan(false, nil) }
+                        Button("Cancel") { onPlan(false, nil, false) }
                             .buttonStyle(.link)
                             .font(.system(size: 10.5))
                             .accessibilityIdentifier("one-tap-cancel-\(account.id)")
@@ -585,5 +552,28 @@ private extension AccountState {
          ]}}
         """
         return try! DaemonDates.decoder().decode(AccountState.self, from: json.data(using: .utf8)!)
+    }
+}
+
+/// Limit names as a lane says them.
+enum LaneCopy {
+    /// "Weekly", "Fable weekly", or the wire kind made readable.
+    static func limitWord(_ l: GlanceLimit) -> String {
+        switch l.kind {
+        case "weekly_all", "seven_day": return "Weekly"
+        case "weekly_scoped": return (l.scope ?? "Model") + " weekly"
+        default: return l.name.replacingOccurrences(of: " limit", with: "").capitalized
+        }
+    }
+
+    /// The short name in the other-limits line: "5-hour", "Weekly", "Opus".
+    static func shortName(kind: String, scope: String?) -> String {
+        switch kind {
+        case "session", "five_hour": return "5-hour"
+        case "weekly_all", "seven_day": return "Weekly"
+        default:
+            if let scope, !scope.isEmpty { return scope }
+            return kind.replacingOccurrences(of: "_", with: " ").capitalized
+        }
     }
 }

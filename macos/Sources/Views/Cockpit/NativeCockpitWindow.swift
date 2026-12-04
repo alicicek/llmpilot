@@ -14,11 +14,8 @@ struct NativeCockpitRootView: View {
     @StateObject private var stashModel: StashPanelModel
     @StateObject private var historyModel: HistorySectionModel
     @StateObject private var addModel: AddAccountModel
-    @StateObject private var settingsModel: SettingsModel
-    @StateObject private var statuslineModel: StatuslineEditorModel
     @StateObject private var scheduleActions: ScheduleActions
     @StateObject private var quoteModel: ProQuoteModel
-    @StateObject private var licenseAccountModel: LicenseAccountModel
     /// ⑨'s make-switchable action (owner 2026-08-12, layer 1) — one model
     /// for both the guided and reopened paths, like quoteModel.
     @StateObject private var activationMove: ActivationMoveModel
@@ -26,6 +23,13 @@ struct NativeCockpitRootView: View {
     /// instance over `fleet.defaults`, shared by the guided and reopened
     /// asks so a trigger on either surface arms the same rung.
     @StateObject private var winback: WinbackModel
+    /// The Week view's data (and History's track record).
+    @StateObject private var weekModel: WeekModel
+    /// The account the inspector shows, and whether it's open (⌥⌘I).
+    @State private var inspected: String?
+    @AppStorage("inspectorOpen") private var inspectorOpen = false
+    /// Today | Week — the window is titled by the one showing.
+    @AppStorage("cockpitView") private var cockpitView = CockpitViewKind.today.rawValue
 
     private let api: CockpitDaemonAPI & DaemonAPI
     /// `NativeCockpitWindowController.setFlowMode` — the corridor and the
@@ -36,9 +40,7 @@ struct NativeCockpitRootView: View {
     private let onFlowModeChange: (Bool) -> Void
 
     @State private var addOpen = false
-    @State private var settingsOpen = false
     @State private var planTarget: PlanTarget?
-    @State private var statuslineOpen = false
     /// Native twin of the web's localStorage llmpilot.showHistory — the
     /// Settings toggle writes the same key (SettingsSheet); this gates the
     /// section like App.tsx:569 does.
@@ -142,19 +144,9 @@ struct NativeCockpitRootView: View {
         _historyModel = StateObject(wrappedValue: HistorySectionModel(
             cockpit: cockpit))
         _addModel = StateObject(wrappedValue: AddAccountModel(api: api))
-        // An install from Settings re-runs the doctor too, so the "not
-        // showing your runway" note does not outlive the fix.
-        _settingsModel = StateObject(wrappedValue: SettingsModel(api: api, onStatuslineInstalled: {
-            Task { @MainActor in await doctor.load() }
-        }))
-        _statuslineModel = StateObject(wrappedValue: StatuslineEditorModel(api: api))
+        _weekModel = StateObject(wrappedValue: WeekModel(api: api))
         _scheduleActions = StateObject(wrappedValue: ScheduleActions(api: api))
         _quoteModel = StateObject(wrappedValue: ProQuoteModel(api: api))
-        let licenseModel = LicenseAccountModel(api: api)
-        // LicenseSection.tsx's `onReload` — re-fetches GET /v1/license so
-        // Settings → License reflects a cancel/claim write immediately.
-        licenseModel.onReload = { Task { await cockpit.loadLicense() } }
-        _licenseAccountModel = StateObject(wrappedValue: licenseModel)
         let moveModel = ActivationMoveModel(api: api)
         // A landed move unpins the lane — refresh so the promoted row
         // leaves the ⑨ list and the facts line recounts itself.
@@ -191,7 +183,9 @@ struct NativeCockpitRootView: View {
             if let state = fleet.state {
                 content(state)
             } else {
-                ConnectivityFullPageView(status: fleet.status)
+                ConnectivityFullPageView(status: fleet.status) {
+                    Task { await fleet.ensureRunning() }
+                }
             }
         }
         .background(CockpitTheme.win)
@@ -231,70 +225,12 @@ struct NativeCockpitRootView: View {
             // The close seam, so a finished sign-in can dismiss the sheet.
             .onAppear { addModel.onRequestClose = { addOpen = false } }
         }
-        // Opening Settings re-reads the license: for a purchase that is off
-        // and waiting on the server, that read is what asks the daemon for
-        // another online check (throttled there) — an idle Mac may have no
-        // usage poll to carry it once the network is back.
-        .onChange(of: settingsOpen) { open in
-            if open { Task { await cockpit.loadLicense() } }
-        }
         .sheet(item: $planTarget) { target in
             PlanFromHistoryHost(
                 api: api, accountID: target.id, accountName: target.name,
                 existing: fleet.state?.schedules ?? [],
                 windowPlan: fleet.state?.windowPlans.first { $0.accountID == target.id },
                 onClose: { planTarget = nil })
-        }
-        .sheet(isPresented: $settingsOpen) {
-            SheetChrome(minWidth: 460, onClose: { settingsOpen = false }) {
-                SettingsSheet(
-                    model: settingsModel,
-                    onClose: { settingsOpen = false },
-                    onOpenStatusline: {
-                        settingsOpen = false
-                        // Presenting a sibling sheet while the dismiss
-                        // ANIMATION is still running is a known macOS
-                        // SwiftUI flake — one runloop hop clears the update
-                        // cycle but not the ~200ms animation, so wait it
-                        // out.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                            statuslineOpen = true
-                        }
-                    },
-                    statuslineInstalled: SettingsSheet.statuslineInstalled(doctorModel.report),
-                    license: cockpit.license,
-                    licenseModel: licenseAccountModel,
-                    onTurnOn: {
-                        // NATIVE DEVIATION: SettingsDialog.tsx's onTurnOn
-                        // (openPaywall) does not close the Settings dialog on
-                        // the web — the paywall renders in its own fixed
-                        // overlay above everything, including an open modal.
-                        // A native `.sheet` cannot stack a second sheet on
-                        // top of an already-presented one, so the paused/
-                        // lapsed reopen path here closes Settings first.
-                        settingsOpen = false
-                        openPaywall()
-                    })
-            }
-            // LicenseSection.tsx's `revealed`/`note` die with the dialog
-            // (component-local useState, :51); restore that lifecycle for
-            // the window-scoped native model (review 2026-08-08 P1-6: one
-            // Show click otherwise kept the full id on screen for every
-            // later Settings open).
-            .onDisappear { licenseAccountModel.resetTransientUI() }
-        }
-        .sheet(isPresented: $statuslineOpen) {
-            // A 120-column preview box (the width Claude Code is assumed to
-            // have until it reports one) must fit unclipped at 11.5pt: 120
-            // cells + the box's own 12pt side padding ×2 + SheetChrome's
-            // 20pt inset ×2, rounded up. A wider box shrinks the font (floor
-            // 9pt) and then scrolls inside the sheet; the sheet doesn't grow.
-            SheetChrome(minWidth: ceil(StatuslineEditorView.previewBoxWidth(cells: 120, fontSize: StatuslineEditorView.previewFontBase)
-                                        + StatuslineEditorView.previewBoxInset * 2
-                                        + SheetChromeMetrics.inset * 2),
-                        minHeight: 480, onClose: { statuslineOpen = false }) {
-                StatuslineEditorView(model: statuslineModel, offline: fleet.status != .live)
-            }
         }
         .onAppear { armFlowIfNeeded(wantFlow: wantFlow, showOnboarding: showOnboarding, firstRun: firstRun) }
         .onChange(of: wantFlow) { newValue in
@@ -460,7 +396,7 @@ struct NativeCockpitRootView: View {
                             adoptFailedDirs: failedAdoptDirs
                                 .intersection(OnboardingAccountsCopy.dirsToAdopt(fleet.detected)),
                             onExit: closeFlow,
-                            onRecover: { settingsOpen = true },
+                            onRecover: { openSettings(.pro) },
                             quoteFailed: quoteModel.failed,
                             onRetryQuote: quoteModel.reload,
                             onCheckoutHandoff: { url in
@@ -481,16 +417,17 @@ struct NativeCockpitRootView: View {
     private func board(_ state: DaemonState) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 10) {
-                    NativeToolbarRow(
-                        status: fleet.status,
-                        asOfAge: asOfAge,
-                        onAddAccount: { addOpen = true },
-                        onSettings: { settingsOpen = true },
-                        // Toolbar.tsx:426 `canGuide ? () => setTourOpen(true)
-                        // : undefined` — reopens regardless of `tourSeen`.
-                        onGuide: tourEligible(state: state, showFlow: false) ? { openTour() } : nil)
-                    FreshWindowMenu(
+                NativeToolbarRow(
+                    status: fleet.status,
+                    asOfAge: asOfAge,
+                    view: $cockpitView,
+                    health: AnyView(HealthCapsule(model: doctorModel, reloadKey: doctorReloadKey(state: state))),
+                    onAddAccount: { addOpen = true },
+                    onSettings: { SettingsWindowController.shared.open(fleet: fleet) },
+                    // Toolbar.tsx:426 `canGuide ? () => setTourOpen(true)
+                    // : undefined` — reopens regardless of `tourSeen`.
+                    onGuide: tourEligible(state: state, showFlow: false) ? { openTour() } : nil,
+                    accessory: AnyView(FreshWindowMenu(
                         // A rolling account books nothing by hand: its daily
                         // times are paused while it rolls.
                         accounts: state.accounts
@@ -516,8 +453,7 @@ struct NativeCockpitRootView: View {
                         } : nil,
                         planAccounts: state.accounts.filter { !$0.noFiveHourLimit }.map {
                             FreshWindowAccount(id: $0.id, label: $0.label, email: $0.email)
-                        })
-                }
+                        })))
                 // App.tsx:429-439 — the transient error flash (switch 409s
                 // etc.). Dismiss clears the SOURCE (setFlash(null) twin), so
                 // a repeated identical error still re-surfaces — local
@@ -525,7 +461,56 @@ struct NativeCockpitRootView: View {
                 if let flash = fleet.lastError {
                     FlashBanner(message: flash, onDismiss: { fleet.lastError = nil })
                 }
-                DoctorPanelView(model: doctorModel, reloadKey: doctorReloadKey(state: state))
+                MenuBarHiddenBanner(tick: fleet.now)
+                TermsNote(accountCount: state.accounts.count, defaults: fleet.defaults)
+                HealthLoader(model: doctorModel, reloadKey: doctorReloadKey(state: state))
+                HealthBanner(model: doctorModel)
+                if cockpitView == CockpitViewKind.week.rawValue {
+                    WeekView(model: weekModel, reloadKey: state.asOf)
+                } else {
+                    today(state)
+                }
+                if showHistory {
+                    HistorySectionView(model: historyModel, state: state, week: weekModel.doc)
+                }
+                EventsFeedView(events: state.events, version: state.version)
+            }
+            .padding(16)
+        }
+        .task(id: state.asOf) { await weekModel.load() }
+        .inspector(isPresented: $inspectorOpen) {
+            if let account = inspectedAccount(state) {
+                AccountInspector(
+                    account: account, state: state, active: account.id == state.activeID,
+                    switching: fleet.switchingID == account.id,
+                    onSwitch: { Task { await fleet.switchTo(account.id) } },
+                    onSignIn: { LoginWindowController.shared.open(email: account.email) },
+                    onPlanFromHistory: state.licensed ? {
+                        planTarget = PlanTarget(id: account.id, name: account.label)
+                    } : nil)
+                    .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
+            }
+        }
+        .background {
+            // ⌥⌘I: a shortcut needs a control.
+            Button("") { inspectorOpen.toggle() }
+                .keyboardShortcut("i", modifiers: [.option, .command])
+                .hidden()
+        }
+        .onChange(of: cockpitView) { v in
+            NativeCockpitWindowController.shared.window?.title = CockpitViewKind(rawValue: v)?.title ?? "Today"
+        }
+        .onAppear {
+            NativeCockpitWindowController.shared.window?.title = CockpitViewKind(rawValue: cockpitView)?.title ?? "Today"
+        }
+    }
+
+    /// Today: the answer, then the day as one board.
+    @ViewBuilder
+    private func today(_ state: DaemonState) -> some View {
+                if let glance = fleet.glance {
+                    TodayHeader(fleet: fleet, glance: glance, accounts: state.accounts)
+                }
                 StashPanelView(model: stashModel, stash: state.stash)
                 sectionBox {
                     NativeBoardSection(
@@ -537,15 +522,19 @@ struct NativeCockpitRootView: View {
                         // paywall — it no longer routes to the interim web
                         // cockpit.
                         onProCTA: { openPaywall() },
-                        licenseLock: cockpit.license?.paidButOff == true ? cockpit.license?.locked : nil)
+                        licenseLock: cockpit.license?.paidButOff == true ? cockpit.license?.locked : nil,
+                        onInspect: { id in
+                            inspected = id
+                            inspectorOpen = true
+                        })
                 }
-                if showHistory {
-                    HistorySectionView(model: historyModel, state: state)
-                }
-                EventsFeedView(events: state.events, version: state.version)
-            }
-            .padding(16)
-        }
+    }
+
+    /// The inspector's account: the one picked, else the one you're on.
+    private func inspectedAccount(_ state: DaemonState) -> AccountState? {
+        state.accounts.first { $0.id == inspected }
+            ?? state.accounts.first { $0.id == state.activeID }
+            ?? state.accounts.first
     }
 
     /// App.tsx:573-598 — the reopened, non-guided paywall overlay: a
@@ -576,7 +565,7 @@ struct NativeCockpitRootView: View {
                             onRetryQuote: quoteModel.reload,
                             onRecover: {
                                 paywallOpen = false
-                                settingsOpen = true
+                                openSettings(.pro)
                             },
                             onCheckoutHandoff: { url in presentCheckout(url, ask: ask) },
                             watchOnly: ProFlowLogic.watchOnlyLanes(
@@ -792,13 +781,18 @@ struct NativeCockpitRootView: View {
     /// it exactly for status none/lapsed/revoked) — both call this SAME
     /// function, exactly as App.tsx's `showProBanner` click and
     /// `SettingsDialog.onTurnOn` do.
+    /// Settings is its own window now (⌘, from anywhere).
+    private func openSettings(_ pane: SettingsPane) {
+        SettingsWindowController.shared.open(fleet: fleet, pane: pane)
+    }
+
     private func openPaywall() {
         guard let license = cockpit.license else { return }
         // Someone who paid is never sold to: every "Turn on the autopilot"
         // and trial button lands on Settings → License, where the card says
         // why Pro is off here and, when it must be restored, takes the email.
         if ProFlowLogic.sendsToLicense(license: license) {
-            settingsOpen = true
+            openSettings(.pro)
             return
         }
         dismissOnboarding()
@@ -1110,7 +1104,7 @@ final class NativeCockpitWindowController: NSWindowController, NSWindowDelegate 
                 contentRect: NSRect(origin: .zero, size: target),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable],
                 backing: .buffered, defer: false)
-            win.title = "llmpilot"
+            win.title = "Today"
             if let name = mode.autosaveName { win.setFrameAutosaveName(name) }
             applyFloor(mode, ceiling: nil, to: win)
             win.isReleasedWhenClosed = false
@@ -1201,6 +1195,10 @@ final class NativeCockpitWindowController: NSWindowController, NSWindowDelegate 
     /// `WindowMode`'s doc comment for why the two carry separate geometry.
     func setFlowMode(_ isFlow: Bool) {
         applyMode(isFlow ? .corridor : .cockpit)
+        // The cockpit is titled by its view; the first-run corridor isn't a
+        // view, so it carries the app's name.
+        window?.title = isFlow ? "llmpilot"
+            : CockpitViewKind(rawValue: UserDefaults.standard.string(forKey: "cockpitView") ?? "")?.title ?? "Today"
     }
 
     /// Switches the window to `newMode`'s geometry: saves whatever frame
@@ -1394,4 +1392,11 @@ struct SheetChrome<Content: View>: View {
         .frame(width: width)
         .frame(minWidth: minWidth, minHeight: minHeight)
     }
+}
+
+/// The cockpit's two views. The window is titled by the one showing.
+enum CockpitViewKind: String, CaseIterable {
+    case today, week
+    var title: String { self == .today ? "Today" : "This Week" }
+    var segment: String { self == .today ? "Today" : "Week" }
 }

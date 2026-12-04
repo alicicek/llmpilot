@@ -59,34 +59,55 @@ struct FlashBanner: View {
 ///
 /// Header order per audit F15 (2026-08-16, owner decision: drop the healthy
 /// pill; ? first, then ⚙, both left of Add account): [llmpilot] … [pill, only when not
-/// live] [?] [⚙] [＋ Add account]; "＋ Fresh window" is appended by the
-/// caller (NativeCockpitWindow.swift) after this row, still last.
+/// live] [?] [⚙] [＋ Add account]; "＋ Fresh window" is passed in by the
+/// caller (NativeCockpitWindow.swift) as `accessory`, still last.
 struct NativeToolbarRow: View {
     let status: FleetViewModel.Status
     let asOfAge: String?
+    /// Today | Week (CockpitViewKind raw values); nil hides the switch.
+    var view: Binding<String>? = nil
+    /// The "N to fix" capsule — renders nothing when healthy.
+    var health: AnyView? = nil
     let onAddAccount: () -> Void
     let onSettings: () -> Void
     /// Toolbar.tsx:16 — replays the guided tour; nil hides the control
     /// (App.tsx:426's `canGuide ? () => setTourOpen(true) : undefined` —
     /// "nothing to point at").
     var onGuide: (() -> Void)? = nil
+    /// Last control on the row (the cockpit's "＋ Fresh window" menu). It
+    /// lives inside the row so the view switch centers on the full width.
+    var accessory: AnyView? = nil
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("llmpilot")
-                .font(.system(size: 13, weight: .semibold))
-            Spacer()
-            // F15: the permanently-green "Daemon active" pill is gone —
-            // this slot now shows only the non-healthy states (connecting/
-            // starting/down); nothing renders while the daemon is live.
-            if status != .live {
-                ConnectivityPill(status: status, asOfAge: asOfAge)
+        CenteredMiddleLayout(spacing: 10) {
+            // The window is titled by its view.
+            Text(CockpitViewKind(rawValue: view?.wrappedValue ?? "")?.title ?? "Today")
+                .font(.system(size: 15, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let view {
+                Picker("View", selection: view) {
+                    ForEach(CockpitViewKind.allCases, id: \.rawValue) { Text($0.segment).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 150)
+                .accessibilityIdentifier("cockpit-view-switch")
             }
-            if let onGuide {
-                guideButton(onGuide)
+            HStack(spacing: 10) {
+                if let health { health }
+                // F15: the permanently-green "Daemon active" pill is gone —
+                // this slot now shows only the non-healthy states (connecting/
+                // starting/down); nothing renders while the daemon is live.
+                if status != .live {
+                    ConnectivityPill(status: status, asOfAge: asOfAge)
+                }
+                if let onGuide {
+                    guideButton(onGuide)
+                }
+                settingsButton
+                addAccountButton
+                if let accessory { accessory }
             }
-            settingsButton
-            addAccountButton
         }
     }
 
@@ -106,7 +127,7 @@ struct NativeToolbarRow: View {
     private var addAccountButton: some View {
         Button(action: onAddAccount) {
             HStack(spacing: 6) {
-                Text("＋ Add account")
+                Text("Add Account…")
                     .font(.system(size: 11.5))
                     .foregroundColor(CockpitTheme.sec)
             }
@@ -131,6 +152,49 @@ struct NativeToolbarRow: View {
         // image-only plain button, so the label alone is not addressable
         // from System Events.
         .accessibilityIdentifier("cockpit-settings")
+    }
+}
+
+/// Leading view at the leading edge, trailing view at the trailing edge, and
+/// an optional middle view centered on the whole row. Unlike two Spacers,
+/// the middle holds still when the title or the controls change width (the
+/// Today/This Week title, the health capsule appearing). A row too narrow to
+/// center it slides the middle toward the free side rather than overlap.
+/// Subviews: [leading, trailing] or [leading, middle, trailing].
+struct CenteredMiddleLayout: Layout {
+    var spacing: CGFloat = 10
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let natural = sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(sizes.count - 1, 0))
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? natural
+        return CGSize(width: width, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let leading = subviews.first, let trailing = subviews.last, subviews.count >= 2 else {
+            subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+            return
+        }
+        let leadSize = leading.sizeThatFits(.unspecified)
+        let trailSize = trailing.sizeThatFits(.unspecified)
+        leading.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(leadSize))
+        trailing.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(trailSize))
+        guard subviews.count == 3 else { return }
+        let middle = subviews[1]
+        let midSize = middle.sizeThatFits(.unspecified)
+        let x = Self.middleX(minX: bounds.minX, maxX: bounds.maxX, lead: leadSize.width,
+                             middle: midSize.width, trail: trailSize.width, spacing: spacing)
+        middle.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(midSize))
+    }
+
+    /// The middle view's leading x: the row's center, clamped between the
+    /// two side views; when both clamps bite, it sits right after the
+    /// leading view.
+    static func middleX(minX: CGFloat, maxX: CGFloat, lead: CGFloat, middle: CGFloat, trail: CGFloat, spacing: CGFloat) -> CGFloat {
+        let lo = minX + lead + spacing
+        let hi = maxX - trail - spacing - middle
+        return max(lo, min((minX + maxX) / 2 - middle / 2, hi))
     }
 }
 

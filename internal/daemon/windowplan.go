@@ -291,6 +291,7 @@ func (d *Daemon) handleWindowPlanSet(w http.ResponseWriter, r *http.Request) {
 		AccountID string     `json:"account_id"`
 		Rolling   bool       `json:"rolling"`
 		NextAt    *time.Time `json:"next_at"`
+		AllDay    bool       `json:"all_day"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpError(w, http.StatusBadRequest, errors.New(`body must be {"account_id","rolling","next_at?"}`))
@@ -317,7 +318,7 @@ func (d *Daemon) handleWindowPlanSet(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, fmt.Errorf("no account %q", req.AccountID))
 		return
 	}
-	plan := pilotapi.WindowPlan{AccountID: req.AccountID, Rolling: req.Rolling, NextAt: req.NextAt}
+	plan := pilotapi.WindowPlan{AccountID: req.AccountID, Rolling: req.Rolling, NextAt: req.NextAt, AllDay: req.AllDay && req.Rolling}
 	if plan.Rolling {
 		plan.NextAt = nil // every reset already starts one
 	}

@@ -37,6 +37,20 @@ final class StubAPI: DaemonAPI {
 
     func detect() async throws -> [DetectedDir] { detectResult }
 
+    /// Every rename the model sent, in order; `renameResult` scripts a refusal.
+    private(set) var renames: [(id: String, label: String)] = []
+    var renameResult: Result<Void, Error> = .success(())
+    var stateAfterRename: DaemonState?
+    func rename(accountID: String, to label: String) async throws {
+        try renameResult.get()
+        renames.append((accountID, label))
+        if let after = stateAfterRename { stateResult = .success(after) }
+    }
+
+    /// Every autopilot control the model sent, in order.
+    private(set) var autopilotActions: [AutopilotAction] = []
+    func autopilot(_ action: AutopilotAction) async throws { autopilotActions.append(action) }
+
     func adopt(configDir: String) async throws { adopted.append(configDir) }
 
     func config() async throws -> DaemonConfig { configResult }

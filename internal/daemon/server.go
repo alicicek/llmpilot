@@ -50,6 +50,11 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
 	mux.HandleFunc("GET /v1/notices", d.handleNotices)
 	mux.HandleFunc("POST /v1/switch", d.handleSwitch)
+	mux.HandleFunc("POST /v1/switch/back", d.handleSwitchBack)
+	mux.HandleFunc("POST /v1/autopilot/hold", d.handleHoldSet)
+	mux.HandleFunc("DELETE /v1/autopilot/hold", d.handleHoldClear)
+	mux.HandleFunc("POST /v1/autopilot/pause", d.handlePauseSet)
+	mux.HandleFunc("DELETE /v1/autopilot/pause", d.handlePauseClear)
 	mux.HandleFunc("GET /v1/schedules", d.handleSchedulesList)
 	mux.HandleFunc("POST /v1/schedules", d.handleScheduleCreate)
 	mux.HandleFunc("PUT /v1/schedules/{id}", d.handleScheduleUpdate)
@@ -61,6 +66,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/adopt/move", d.handleAdoptMove)
 	mux.HandleFunc("POST /v1/stash/adopt", d.handleStashAdopt)
 	mux.HandleFunc("POST /v1/stash/discard", d.handleStashDiscard)
+	mux.HandleFunc("POST /v1/accounts/rename", d.handleAccountRename)
 	mux.HandleFunc("POST /v1/login/browser", d.handleLoginBrowser)
 	mux.HandleFunc("GET /v1/login/browser/status", d.handleLoginBrowserStatus)
 	mux.HandleFunc("POST /v1/login/browser/code", d.handleLoginBrowserCode)
@@ -68,6 +74,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/config", d.handleConfigGet)
 	mux.HandleFunc("PUT /v1/config", d.handleConfigPut)
 	mux.HandleFunc("GET /v1/history", d.handleHistory)
+	mux.HandleFunc("GET /v1/week", d.handleWeek)
 	mux.HandleFunc("GET /v1/analytics", d.handleAnalytics)
 	mux.HandleFunc("GET /v1/statusline/preview", d.handleStatuslinePreview)
 	mux.HandleFunc("GET /v1/statusline/config", d.handleStatuslineConfigGet)
@@ -84,7 +91,20 @@ func (d *Daemon) Handler() http.Handler {
 	if d.WebFS != nil {
 		mux.Handle("GET /", webHandler(d.WebFS))
 	}
-	return checkHost(mux)
+	return checkHost(noStore(mux))
+}
+
+// noStore marks every API answer uncacheable. Without it a client's HTTP
+// cache (the app's URLSession) keeps /v1/state bodies on disk — account
+// names, limits, and credit spending that the daemon itself only ever holds
+// in memory.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // checkHost rejects requests whose Host is not a loopback name. A DNS-rebound
@@ -573,7 +593,9 @@ func (d *Daemon) handleScheduleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, sc := range scheds {
-		if sc.ID == sched.ID {
+		// By account and time as well as ID: the ID is built from the
+		// account's name, which can change.
+		if sc.ID == sched.ID || (sc.AccountID == sched.AccountID && sc.Hour == sched.Hour && sc.Minute == sched.Minute) {
 			httpError(w, http.StatusConflict, fmt.Errorf("%s already has a daily time at %02d:%02d", acct.Label, sc.Hour, sc.Minute))
 			return
 		}
@@ -971,6 +993,13 @@ func (d *Daemon) handleConfigPut(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err)
 		return
 	}
+	// A pause has its own endpoints; a Settings save that doesn't mention
+	// it (an app that predates the field) must not cancel it.
+	if cfg.Autopilot.PausedUntil == nil {
+		if cur, err := d.Store.Config(); err == nil {
+			cfg.Autopilot.PausedUntil = cur.Autopilot.PausedUntil
+		}
+	}
 	if err := d.Store.SaveConfig(cfg); err != nil {
 		httpError(w, http.StatusBadRequest, err)
 		return
@@ -1030,27 +1059,65 @@ func (d *Daemon) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 		days = 730
 	}
 
-	accs, err := d.Store.Accounts()
+	cutoff := time.Now().UTC().AddDate(0, 0, -days).Format("2006-01-02")
+	scan, err := d.scanAnalytics(cutoff)
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, err)
 		return
 	}
+	accs := scan.accounts
+	cells, hourWeekday := scan.cells, scan.hourWeekday
+	filesTotal, filesParsed, filesReused := scan.filesTotal, scan.filesParsed, scan.filesReused
 
-	type cellOut struct {
-		AccountID string           `json:"account_id"`
-		Project   string           `json:"project"`
-		Model     string           `json:"model"`
-		Day       string           `json:"day"`
-		Messages  int64            `json:"messages"`
-		Tokens    analytics.Tokens `json:"tokens"`
+	writeJSON(w, http.StatusOK, map[string]any{
+		"cells":        cells,
+		"hour_weekday": hourWeekday,
+		"files_total":  filesTotal,
+		"files_parsed": filesParsed,
+		"files_reused": filesReused,
+		"as_of":        time.Now().UTC(),
+		// What each account's plan costs a month, read from its sign-in —
+		// History's value readout compares against it, with nothing for
+		// the user to type.
+		"plan_cost_monthly": planCosts(accs),
+	})
+}
+
+// analyticsCell is one aggregate row as /v1/analytics serves it.
+type analyticsCell struct {
+	AccountID string           `json:"account_id"`
+	Project   string           `json:"project"`
+	Model     string           `json:"model"`
+	Day       string           `json:"day"`
+	Messages  int64            `json:"messages"`
+	Tokens    analytics.Tokens `json:"tokens"`
+}
+
+// analyticsScan is every account's Claude Code logs from cutoff on: the
+// aggregate rows, the local hour×weekday token grid, and how many distinct
+// days had any activity.
+type analyticsScan struct {
+	accounts                             []store.Account
+	cells                                []analyticsCell
+	hourWeekday                          [7][24]int64
+	activeDays                           int
+	firstDay                             string // earliest active day, "" when none
+	filesTotal, filesParsed, filesReused int
+}
+
+// scanAnalytics reads every account's logs (the shared global folder once)
+// through each one's scan cache. History's endpoint and the rhythm share
+// it; scanMu keeps two scans from writing one cache file at once.
+func (d *Daemon) scanAnalytics(cutoff string) (analyticsScan, error) {
+	d.scanMu.Lock()
+	defer d.scanMu.Unlock()
+	accs, err := d.Store.Accounts()
+	if err != nil {
+		return analyticsScan{}, err
 	}
-
-	cutoff := time.Now().UTC().AddDate(0, 0, -days).Format("2006-01-02")
-	cells := []cellOut{}
-	var hourWeekday [7][24]int64
-	filesTotal, filesParsed, filesReused := 0, 0, 0
+	out := analyticsScan{accounts: accs, cells: []analyticsCell{}}
+	active := map[string]bool{}
 	sharedWalked := false
-
 	for _, a := range accs {
 		configDir, accountID, cacheID := a.ConfigDir, a.ID, a.ID
 		if configDir == "" {
@@ -1075,14 +1142,14 @@ func (d *Daemon) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 			d.Log.Warn("analytics: scan", "account", a.ID, "err", serr)
 			continue
 		}
-		filesTotal += agg.FilesTotal
-		filesParsed += agg.FilesParsed
-		filesReused += agg.FilesReused
+		out.filesTotal += agg.FilesTotal
+		out.filesParsed += agg.FilesParsed
+		out.filesReused += agg.FilesReused
 		for _, c := range agg.Cells {
 			if c.Day != "unknown" && c.Day < cutoff {
 				continue
 			}
-			cells = append(cells, cellOut{
+			out.cells = append(out.cells, analyticsCell{
 				AccountID: accountID, Project: c.Project, Model: c.Model, Day: c.Day,
 				Messages: c.Messages, Tokens: c.Tokens,
 			})
@@ -1093,24 +1160,21 @@ func (d *Daemon) handleAnalytics(w http.ResponseWriter, r *http.Request) {
 			}
 			for wd := range grid {
 				for hr := range grid[wd] {
-					hourWeekday[wd][hr] += grid[wd][hr]
+					if grid[wd][hr] > 0 {
+						active[day] = true
+					}
+					out.hourWeekday[wd][hr] += grid[wd][hr]
 				}
 			}
 		}
 	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"cells":        cells,
-		"hour_weekday": hourWeekday,
-		"files_total":  filesTotal,
-		"files_parsed": filesParsed,
-		"files_reused": filesReused,
-		"as_of":        time.Now().UTC(),
-		// What each account's plan costs a month, read from its sign-in —
-		// History's value readout compares against it, with nothing for
-		// the user to type.
-		"plan_cost_monthly": planCosts(accs),
-	})
+	out.activeDays = len(active)
+	for day := range active {
+		if out.firstDay == "" || day < out.firstDay {
+			out.firstDay = day
+		}
+	}
+	return out, nil
 }
 
 // planCosts is each account's monthly plan list price, for the accounts

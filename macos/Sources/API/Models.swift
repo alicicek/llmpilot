@@ -30,8 +30,12 @@ struct DaemonState: Decodable, Equatable {
     /// decode.
     var events: [DaemonEvent]
     var asOf: Date
+    /// The five-state answer (nil: an empty fleet, or a daemon too old to
+    /// serve one).
+    var glance: Glance? = nil
 
     enum CodingKeys: String, CodingKey {
+        case glance
         case accounts
         case activeID = "active_id"
         case schedules
@@ -73,6 +77,7 @@ struct DaemonState: Decodable, Equatable {
         version = try c.decodeIfPresent(String.self, forKey: .version)
         events = try c.decodeIfPresent([DaemonEvent].self, forKey: .events) ?? []
         asOf = try c.decode(Date.self, forKey: .asOf)
+        glance = try c.decodeIfPresent(Glance.self, forKey: .glance)
     }
 
     /// A trialing or lifetime grant is the only "Pro is on" state.
@@ -96,6 +101,35 @@ struct DaemonEvent: Decodable, Equatable {
     }
 }
 
+/// Usage credits: enabled means Claude keeps going past a plan limit, and
+/// charges for it. used/limit in major units of `currency`.
+struct CreditSpend: Decodable, Equatable {
+    var enabled: Bool
+    var used: Double
+    var limit: Double?
+    var currency: String
+
+    /// Every enabled account's spend, when they share one currency — the
+    /// figure the popover shows. nil when no account has credits on (or
+    /// currencies differ: adding pounds to dollars would be a made-up sum).
+    static func total(_ accounts: [AccountState]) -> CreditSpend? {
+        let on = accounts.compactMap(\.spend).filter(\.enabled)
+        guard let cur = on.first?.currency, on.allSatisfy({ $0.currency == cur }) else { return nil }
+        return CreditSpend(enabled: true, used: on.reduce(0) { $0 + $1.used }, limit: nil, currency: cur)
+    }
+
+    /// "£0", "£4.20", "$12" — pence only when there are some.
+    var formatted: String {
+        let f = NumberFormatter()
+        f.numberStyle = .currency
+        f.currencyCode = currency
+        f.locale = Locale(identifier: currency == "GBP" ? "en_GB" : currency == "EUR" ? "en_IE" : "en_US")
+        f.maximumFractionDigits = used == used.rounded() ? 0 : 2
+        f.minimumFractionDigits = f.maximumFractionDigits
+        return f.string(from: NSNumber(value: used)) ?? "\(currency) \(used)"
+    }
+}
+
 struct AccountState: Decodable, Equatable, Identifiable {
     var id: String
     var label: String
@@ -114,9 +148,14 @@ struct AccountState: Decodable, Equatable, Identifiable {
     /// The open 5-hour window's pace and wall (internal/daemon/forecast.go);
     /// nil until the daemon has a quarter hour of polls to judge it.
     var forecasts: [BucketForecast]?
+    /// The account's status word (internal/daemon/glance.go Lane).
+    var lane: Lane? = nil
+    /// This month's usage-credit spending (internal/store Spend), from the
+    /// daemon's last poll; nil until read, or when Anthropic omits it.
+    var spend: CreditSpend? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, label, email, pinned, snapshot, stale, forecasts
+        case id, label, email, pinned, snapshot, stale, forecasts, lane, spend
         case tokenNote = "token_note"
         case configDir = "config_dir"
     }
@@ -187,11 +226,14 @@ struct WindowPlan: Decodable, Equatable {
     var accountID: String
     var rolling: Bool
     var nextAt: Date?
+    /// Rolling through the night; off keeps to working hours.
+    var allDay: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case accountID = "account_id"
         case rolling
         case nextAt = "next_at"
+        case allDay = "all_day"
     }
 
     init(accountID: String, rolling: Bool = false, nextAt: Date? = nil) {
@@ -204,6 +246,7 @@ struct WindowPlan: Decodable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         accountID = try c.decode(String.self, forKey: .accountID)
         rolling = try c.decodeIfPresent(Bool.self, forKey: .rolling) ?? false
+        allDay = try c.decodeIfPresent(Bool.self, forKey: .allDay) ?? false
         nextAt = try c.decodeIfPresent(Date.self, forKey: .nextAt)
     }
 }

@@ -91,6 +91,7 @@ final class CockpitAPIHeaderTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         URLProtocol.registerClass(StubProtocol.self)
+        DaemonSession.shared = DaemonSession.make(protocols: [StubProtocol.self])
         Self.recorder.reset()
         tempHome = FileManager.default.temporaryDirectory
             .appendingPathComponent("llmpilot-header-tests-\(UUID().uuidString)")
@@ -102,6 +103,7 @@ final class CockpitAPIHeaderTests: XCTestCase {
 
     override func tearDownWithError() throws {
         URLProtocol.unregisterClass(StubProtocol.self)
+        DaemonSession.shared = DaemonSession.make()
         unsetenv("LLMPILOT_HOME")
         if let tempHome { try? FileManager.default.removeItem(at: tempHome) }
         try super.tearDownWithError()

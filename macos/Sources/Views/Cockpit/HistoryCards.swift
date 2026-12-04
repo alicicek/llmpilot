@@ -313,6 +313,6 @@ private func stubCells() -> [AnalyticsCell] {
 
 #Preview("BurnRate — unavailable") {
     let state = DaemonState(accounts: [], activeID: nil, schedules: [], asOf: Date())
-    BurnRateCard(state: state, analytics: nil, samples: nil, loading: false, error: "History unavailable — daemon too old or still indexing.", todayStr: "2026-08-07")
+    BurnRateCard(state: state, analytics: nil, samples: nil, loading: false, error: "History isn't ready yet — it shows once llmpilot has read your Claude Code logs.", todayStr: "2026-08-07")
         .frame(width: 640).padding()
 }

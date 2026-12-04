@@ -82,10 +82,9 @@ struct BoardDiagonalHatch: View {
 
 // MARK: - ChargeBlock (component grammar #1)
 
-/// web/src/board/ChargeBlock.tsx — a reset is never a point, it's the
-/// trailing edge of a rigid 5h object, visible at rest. 30pt tall (top 34),
-/// the app's only gradient (accA -> accB, charge direction), 1pt acc-bd
-/// border, centered "5:00" watermark.
+/// A planned window — the 5 hours a daily time opens — as an outlined pill:
+/// planned is an outline, live is blue, done is grey (design v2). A reset is
+/// never a point; it's the trailing edge of a rigid 5-hour object.
 struct BoardChargeBlock: View {
     let trigger: Int
     let reset: Int
@@ -94,6 +93,8 @@ struct BoardChargeBlock: View {
     var dragging = false
     var hovered = false
     var ghost = false
+    /// Already over today: grey, quiet.
+    var done = false
 
     /// F16: the board's live track width — see BoardGeometry.swift's
     /// `boardTrackPx` environment key.
@@ -116,17 +117,14 @@ struct BoardChargeBlock: View {
                         topLeft: squareLeft ? 0 : 7, topRight: squareRight ? 0 : 7,
                         bottomRight: squareRight ? 0 : 7, bottomLeft: squareLeft ? 0 : 7
                     )
-                    .fill(LinearGradient(colors: [CockpitTheme.accA, CockpitTheme.accB], startPoint: .leading, endPoint: .trailing))
-                    BoardRoundedCorners(
-                        topLeft: squareLeft ? 0 : 7, topRight: squareRight ? 0 : 7,
-                        bottomRight: squareRight ? 0 : 7, bottomLeft: squareLeft ? 0 : 7
-                    )
-                    .strokeBorder(CockpitTheme.accBd, lineWidth: 1)
-                    Text("5:00")
-                        .font(.system(size: 9, weight: .semibold))
-                        .tracking(0.4)
-                        .foregroundColor(CockpitTheme.accTx)
-                        .opacity(0.55)
+                    .fill(done ? CockpitTheme.rail : CockpitTheme.accA)
+                    if !done {
+                        BoardRoundedCorners(
+                            topLeft: squareLeft ? 0 : 7, topRight: squareRight ? 0 : 7,
+                            bottomRight: squareRight ? 0 : 7, bottomLeft: squareLeft ? 0 : 7
+                        )
+                        .strokeBorder(CockpitTheme.accBd, lineWidth: 1.25)
+                    }
                 }
                 .frame(width: width, height: 30)
                 .overlay {
@@ -221,7 +219,7 @@ private extension View {
 
 // MARK: - NowLine
 
-/// web/src/board/NowLine.tsx — red now-line + time bubble spanning every
+/// web/src/board/NowLine.tsx — the now-line + time bubble spanning every
 /// lane, past-time wash to its left. Rendered ONCE by `BoardView` (not per
 /// lane), absolutely positioned over the full lanes stack.
 struct BoardNowLine: View {
@@ -246,17 +244,18 @@ struct BoardNowLine: View {
                 .frame(width: washWidth, height: washHeight)
                 .position(x: BoardGeometry.headerPx + washWidth / 2, y: 30 + washHeight / 2)
 
+            // Text colour, not red: red only ever means stopped.
             Rectangle()
-                .fill(CockpitTheme.crit.opacity(0.9))
+                .fill(CockpitTheme.text.opacity(0.75))
                 .frame(width: 1.5, height: lineHeight)
                 .position(x: left, y: 14 + lineHeight / 2)
 
             Text(BoardSchedule.fmtHM(nowMinutes))
                 .font(CockpitTheme.numeric(9.5, weight: .bold))
-                .foregroundColor(.white)
+                .foregroundColor(CockpitTheme.win)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 1)
-                .background(Capsule().fill(CockpitTheme.critDeep))
+                .background(Capsule().fill(CockpitTheme.text))
                 .fixedSize()
                 .position(x: left, y: 8)
         }

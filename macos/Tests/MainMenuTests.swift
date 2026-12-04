@@ -61,7 +61,7 @@ final class MainMenuTests: XCTestCase {
         XCTAssertTrue(
             controller.window is EditableWindow,
             "the cockpit hosts paste targets — it must answer editing key equivalents itself (the deleted web-cockpit window's own rule)")
-        XCTAssertEqual(controller.window?.title, "llmpilot")
+        XCTAssertEqual(controller.window?.title, "Today", "the window is titled by its view")
         XCTAssertEqual(controller.window?.frameAutosaveName, "llmpilot-cockpit")
     }
 
@@ -197,5 +197,21 @@ final class MainMenuTests: XCTestCase {
                 NativeCockpitWindowController.clampedFrameSize(proposed, floor: fixed, ceiling: fixed),
                 fixed, "the corridor is one size — floor and ceiling are the same number")
         }
+    }
+}
+
+@MainActor
+final class AppMenuItemsTests: XCTestCase {
+    /// Settings… (⌘,) in the app menu and Add Account… (⌘N) in File — the
+    /// Mac places for them (design v2).
+    func testSettingsAndAddAccountLiveInTheMenus() {
+        NSApp.mainMenu = nil
+        AppMainMenu.install()
+        let items = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items) ?? []
+        let settings = items.first { $0.title == "Settings…" }
+        XCTAssertEqual(settings?.keyEquivalent, ",")
+        XCTAssertTrue(settings?.target === AppMenuTarget.shared)
+        let add = items.first { $0.title == "Add Account…" }
+        XCTAssertEqual(add?.keyEquivalent, "n")
     }
 }

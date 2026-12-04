@@ -84,31 +84,41 @@ struct ConnectivityPill: View {
 /// "nothing has ever loaded".
 struct ConnectivityFullPageView: View {
     let status: FleetViewModel.Status
+    /// Start Watching — the same start the popover runs. nil hides it.
+    var onStart: (() -> Void)? = nil
 
     var body: some View {
         Group {
             if status == .down {
                 downState
             } else {
-                Text("Connecting to the daemon…")
-                    .font(.system(size: 12.5))
-                    .foregroundColor(CockpitTheme.ter)
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Starting…")
+                        .font(.system(size: 12.5))
+                        .foregroundColor(CockpitTheme.sec)
+                }
             }
         }
         .padding(24)
     }
 
+    /// No Terminal commands: what happened, then the one button that fixes
+    /// it (copy deck §6.6).
     private var downState: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Daemon not running — nothing here is live.")
-                .font(.system(size: 12.5, weight: .semibold))
-            (Text("Start it: ")
-                + Text("llmpilot daemon install").font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                + Text(" (or foreground: ")
-                + Text("llmpilot daemon run").font(.system(size: 12.5, weight: .semibold, design: .monospaced))
-                + Text("), then reload."))
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Not watching right now")
+                .font(.system(size: 20, weight: .semibold))
+            Text("Limits aren't updating and the autopilot can't switch. Claude Code itself is unaffected.")
                 .font(.system(size: 12.5))
                 .foregroundColor(CockpitTheme.sec)
+                .fixedSize(horizontal: false, vertical: true)
+            if let onStart {
+                Button("Start Watching", action: onStart)
+                    .controlSize(.large)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("cockpit-start-watching")
+            }
         }
         .frame(maxWidth: 440, alignment: .leading)
     }

@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 // Static output (default) — the landing is fully static; interactive bits are
 // client-hydrated islands. The Pro checkout POSTs to the separate llmpilot-api
-// Worker, so no Astro SSR/adapter is needed. Deploy: wrangler pages deploy dist/
+// Worker, so no Astro SSR/adapter is needed. Deploy: pnpm build && wrangler deploy
 export default defineConfig({
   site: "https://llmpilot.dev",
   integrations: [

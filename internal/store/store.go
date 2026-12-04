@@ -26,6 +26,20 @@ type (
 	UsageSnapshot = pilotapi.UsageSnapshot
 )
 
+// Spend is an account's usage-credit spending this month, as the usage
+// endpoint reports it: what Claude charged past the plan's limits. It is
+// held in memory only and never written under the store home — cache files
+// hold percentages and reset times, nothing about money.
+type Spend struct {
+	// Enabled: usage credits are on, so hitting a limit spends money.
+	Enabled bool `json:"enabled"`
+	// Used is this month's spend in major units (pounds, dollars).
+	Used float64 `json:"used"`
+	// Limit is the monthly spend limit, nil when none is set.
+	Limit    *float64 `json:"limit,omitempty"`
+	Currency string   `json:"currency"`
+}
+
 // Store reads and writes llmpilot state under one home directory.
 type Store struct {
 	home string

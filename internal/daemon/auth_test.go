@@ -82,7 +82,8 @@ func handlerRoutes(t *testing.T) []registeredRoute {
 	var routes []registeredRoute
 	static := 0
 	// Every mention of the mux must be one this walk understands: its
-	// definition, a HandleFunc/Handle receiver, or checkHost's argument. An
+	// definition, a HandleFunc/Handle receiver, or checkHost's argument
+	// (bare, or through the header-only noStore wrapper). An
 	// alias (`m := mux`) or a helper that took the mux could register routes
 	// the walk never sees.
 	muxIdents, muxKnown := 0, 0
@@ -103,7 +104,14 @@ func handlerRoutes(t *testing.T) []registeredRoute {
 			return true
 		}
 		if fn, ok := call.Fun.(*ast.Ident); ok && fn.Name == "checkHost" && len(call.Args) == 1 {
-			if id, ok := call.Args[0].(*ast.Ident); ok && id.Name == "mux" {
+			arg := call.Args[0]
+			// noStore only sets a response header; it registers nothing.
+			if inner, ok := arg.(*ast.CallExpr); ok && len(inner.Args) == 1 {
+				if w, ok := inner.Fun.(*ast.Ident); ok && w.Name == "noStore" {
+					arg = inner.Args[0]
+				}
+			}
+			if id, ok := arg.(*ast.Ident); ok && id.Name == "mux" {
 				muxKnown++
 			}
 		}
@@ -427,6 +435,13 @@ var guardedRoutes = []struct {
 	{http.MethodPost, "/v1/login/browser/cancel", `{"attempt_id":"x"}`},
 	{http.MethodPost, "/v1/stash/adopt", `{"fingerprint":"sha256:x"}`},
 	{http.MethodPost, "/v1/stash/discard", `{"fingerprint":"sha256:x"}`},
+	{http.MethodPost, "/v1/accounts/rename", `{"account_id":"acct-x","label":"Work"}`},
+	{http.MethodPost, "/v1/switch/back", `{}`},
+	{http.MethodPost, "/v1/autopilot/hold", `{}`},
+	{http.MethodDelete, "/v1/autopilot/hold", ""},
+	{http.MethodPost, "/v1/autopilot/pause", `{"minutes":30}`},
+	{http.MethodDelete, "/v1/autopilot/pause", ""},
+	{http.MethodGet, "/v1/week", ""},
 }
 
 func doAuthed(t *testing.T, method, url, body, token string) (*http.Response, string) {

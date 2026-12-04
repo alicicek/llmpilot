@@ -87,6 +87,9 @@ type Params struct {
 	// RunwayFloor: with burn data, switch when the projected wall is
 	// nearer than this.
 	RunwayFloor time.Duration
+	// PreferExpiring picks, among ready accounts, the one whose weekly
+	// limit resets soonest (see PickTarget).
+	PreferExpiring bool
 }
 
 // ParamsFrom applies ledger defaults over the user's config. Adaptive is
@@ -100,6 +103,7 @@ func ParamsFrom(c AutopilotConfig) Params {
 		MaxSnapshotAge: DefaultMaxSnapshotAge,
 		Adaptive:       c.ThresholdPercent == 0,
 		RunwayFloor:    DefaultRunwayFloor,
+		PreferExpiring: c.PreferExpiring == nil || *c.PreferExpiring,
 	}
 	if c.ThresholdPercent > 0 {
 		p.Threshold = c.ThresholdPercent

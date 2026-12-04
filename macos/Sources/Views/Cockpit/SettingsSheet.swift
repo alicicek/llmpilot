@@ -16,11 +16,11 @@ import SwiftUI
 /// side is a one-line diff, not silent drift.
 enum SettingsCopy {
     static let title = "Settings" // ShellDialog title="Settings" (SettingsDialog.tsx:86)
-    static let unreachable = "Settings unreachable — daemon not running or too old." // :68
-    static let saveFailed = "Save failed — the daemon didn't take the change." // :75
+    static let unreachable = "Settings can't load while llmpilot isn't watching. Start it from the menu bar."
+    static let saveFailed = "That change didn't save. Try again."
     static let showHistory = "Show History" // :102
     static let showHistoryHint = "The charts section under the board." // :102
-    static let autoSwitch = "Auto-switch" // :106
+    static let autoSwitch = "Switch before the wall"
     /// One row for the line under Claude Code's prompt: install it when it
     /// isn't there, customize it when it is (it was two rows — "Statusline"
     /// and "Terminal statusline" — that read as the same thing twice).
@@ -31,17 +31,22 @@ enum SettingsCopy {
             : "Show your limits at the bottom of Claude Code."
     }
     static let customizeStatusline = "Customize…"
-    static let usageNotifications = "Usage notifications" // :128
-    static let defaultThresholdsText = "75% and 90%" // :82
+    /// The one notification setting llmpilot owns (design v2): everything
+    /// else — quiet hours, banners, sounds — is macOS's, under Focus and
+    /// Notification Settings.
+    static let usageNotifications = "Limit warnings"
+    static let notificationsHint =
+        "One heads-up before a wall, only when nothing will move you. Switches still show in Notification Center."
+    static let openNotificationSettings = "Open Notification Settings…"
 
     /// nil threshold = adaptive time-to-wall (the default, owner
     /// 2026-08-13); a set value = the user chose fixed mode and the hint
     /// states their number, exactly as before.
     static func autoSwitchHint(_ threshold: Double?) -> String {
         guard let threshold else {
-            return "Switches when an account is ≈8 min from its limit, judged from live burn."
+            return "≈ 8 min ahead, judged from your live pace. You can hold any switch."
         }
-        return "Switches to the account with headroom near \(jsNumberString(threshold))%." // :107
+        return "Switches to the account with the most room at \(jsNumberString(threshold))%."
     }
 
     /// U7 (audit 2026-10-02): the row's state while the autopilot is not
@@ -50,18 +55,8 @@ enum SettingsCopy {
     /// feature that is not switching anything.
     static let autoSwitchNeedsAutopilot = "Needs the autopilot — nothing switches until it is on."
     static let autoSwitchNotInBuild = "Needs the autopilot — not included in this build."
-    static let autoSwitchOffer = "Turn on the autopilot"
+    static let autoSwitchOffer = "Turn On the Autopilot"
 
-    static func notificationsHint(_ thresholdsText: String) -> String {
-        "Notifies when a limit passes \(thresholdsText)."
-    }
-
-    /// "75% and 90%" / "50%, 75% and 90%".
-    static func thresholdsList(_ values: [Double]) -> String {
-        let parts = values.map { "\(jsNumberString($0))%" }
-        guard parts.count > 1 else { return parts.first ?? "" }
-        return parts.dropLast().joined(separator: ", ") + " and " + parts.last!
-    }
 }
 
 /// Drives the native Settings sheet: config.json's autopilot/notifications
@@ -123,13 +118,6 @@ final class SettingsModel: ObservableObject {
     /// adaptive time-to-wall; the hint copy branches on exactly this.
     var thresholdPercent: Double? { config?.autopilot?.thresholdPercent }
 
-    var thresholdsText: String {
-        guard let t = config?.notifications?.thresholds, !t.isEmpty else {
-            return SettingsCopy.defaultThresholdsText
-        }
-        return SettingsCopy.thresholdsList(t)
-    }
-
     // MARK: - mutations
 
     /// The one gate every mutator goes through: no successful load yet, no
@@ -165,6 +153,27 @@ final class SettingsModel: ObservableObject {
         patch { cfg in
             var a = cfg.autopilot ?? CockpitAutopilotConfig(disabled: nil, thresholdPercent: nil, cooldownMinutes: nil)
             a.disabled = !on
+            cfg.autopilot = a
+        }
+    }
+
+    /// Use expiring quota first — on unless turned off.
+    var preferExpiring: Bool { config?.autopilot?.preferExpiring ?? true }
+
+    func setPreferExpiring(_ on: Bool) {
+        patch { cfg in
+            var a = cfg.autopilot ?? CockpitAutopilotConfig(disabled: nil, thresholdPercent: nil, cooldownMinutes: nil)
+            a.preferExpiring = on ? nil : false
+            cfg.autopilot = a
+        }
+    }
+
+    /// Earlier / Normal / Later: how far ahead of the wall the autopilot
+    /// switches (runway_minutes; Normal is the default, stored as absent).
+    func setTiming(_ t: SwitchTiming) {
+        patch { cfg in
+            var a = cfg.autopilot ?? CockpitAutopilotConfig(disabled: nil, thresholdPercent: nil, cooldownMinutes: nil)
+            a.runwayMinutes = t == .normal ? nil : t.rawValue
             cfg.autopilot = a
         }
     }
@@ -327,7 +336,15 @@ struct SettingsSheet: View {
                     })
                 SettingsRow(
                     label: SettingsCopy.usageNotifications,
-                    hint: SettingsCopy.notificationsHint(model.thresholdsText)
+                    hint: SettingsCopy.notificationsHint,
+                    footer: AnyView(
+                        Button(SettingsCopy.openNotificationSettings) {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.llmpilot.menubar") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11)))
                 ) {
                     Toggle(
                         "",

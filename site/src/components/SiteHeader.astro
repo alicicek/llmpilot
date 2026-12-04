@@ -1,0 +1,86 @@
+---
+import Brandmark from "./Brandmark.astro";
+import CtaButton from "./CtaButton.astro";
+
+interface Props {
+  /** Utility pages (checkout, recovery, 404) show only the mark, which links home. */
+  minimal?: boolean;
+}
+const { minimal = false } = Astro.props;
+const GITHUB = "https://github.com/alicicek/llmpilot";
+---
+
+<header class="site-header">
+  <div class="frame header-inner">
+    <Brandmark />
+    {
+      !minimal && (
+        <nav class="header-nav" aria-label="Sections">
+          <a href="/#how">How it works</a>
+          <a href="/#pricing">Pricing</a>
+          <a href="/#faq">Questions</a>
+        </nav>
+      )
+    }
+    <div class="header-end">
+      <a href={GITHUB} class="header-quiet">GitHub</a>
+      {!minimal && <CtaButton href="/download" size="sm">Download</CtaButton>}
+    </div>
+  </div>
+</header>
+
+<style>
+  .site-header {
+    position: fixed;
+    inset: 0 0 auto 0;
+    z-index: 100;
+    height: calc(var(--header-h) + 1px);
+    padding-inline: 8px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--hair);
+  }
+  .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: var(--header-h);
+    padding-inline: var(--pad-x);
+  }
+  .header-nav {
+    display: flex;
+    gap: 32px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--n-900);
+  }
+  .header-nav a {
+    padding: 8px 0;
+  }
+  .header-nav a:hover,
+  .header-quiet:hover {
+    color: var(--n-650);
+  }
+  .header-end {
+    grid-column: 3;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+  }
+  .header-quiet {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--n-900);
+    padding: 8px 0;
+  }
+  @media (min-width: 1296px) {
+    .site-header {
+      padding-inline: 0;
+    }
+  }
+  @media (max-width: 760px) {
+    .header-nav {
+      display: none;
+    }
+  }
+</style>

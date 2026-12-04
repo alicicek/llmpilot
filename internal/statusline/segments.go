@@ -106,6 +106,12 @@ func register(s *Segment) {
 //nolint:gochecknoinits // the registry is static data, assembled once
 func init() {
 	register(&Segment{
+		ID: "glance", Name: "Glance", Desc: "where you stand and what's next, in the menu bar's words — rin → theo ≈ 15:32",
+		Deps: []string{"store", "daemon"}, Priority: 100, Fleet: true,
+		Options: []OptionSpec{{Key: "privacy", Label: "Hide names", Type: "bool", Default: false}},
+		render:  renderGlance,
+	})
+	register(&Segment{
 		ID: "account", Name: "Account", Desc: "which account this terminal is on — [acct 2/4 | email]",
 		Deps: []string{"store"}, Priority: 90,
 		Options: []OptionSpec{{Key: "privacy", Label: "Hide email", Type: "bool", Default: false}},

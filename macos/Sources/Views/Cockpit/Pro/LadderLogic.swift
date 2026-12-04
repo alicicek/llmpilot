@@ -242,7 +242,7 @@ enum LadderLogic {
                 // the win-back rung states the new price and that
                 // it is the last offer — and stays anti-urgency ("no
                 // deadline on it"), per the wave brief.
-                lede: "\(a.text) is the lower price, and the last offer — no deadline on it. Same \(days)-day free trial, same lifetime license.",
+                lede: "\(a.text) — same \(days)-day free trial, same lifetime license.",
                 amount: a.text, strikeAmount: strike, approx: a.approx,
                 beside: "after \(article(days)) \(days)-day free trial · charged once · yours for life",
                 cta: "Start the trial at \(a.text)",
@@ -327,7 +327,7 @@ enum LadderLogic {
         case "install_not_activated":
             return "This Mac is not activated for that license. Restore by email to activate it here."
         case "auth_required":
-            return "This page opened without its session token. Reopen the cockpit from the menu bar, or run `llmpilot open`."
+            return "This page opened without its session token. Reopen the cockpit from the menu bar."
         case "invalid_input":
             // The realistic cause on the checkout path: this build renders
             // terms the worker no longer sells (the consent echo refused to

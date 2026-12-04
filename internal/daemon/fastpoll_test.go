@@ -91,8 +91,8 @@ func TestCheckUnregisteredSurfacesOncePerEmail(t *testing.T) {
 	// P4: the copy points at the cockpit, not a terminal command — adopt now
 	// resolves by identity, so the GUIs can register this sign-in themselves
 	// (the old copy existed BECAUSE the cockpit's adopt 409'd on the global dir).
-	if len(notes) != 1 || !strings.Contains(notes[0], "Add account") {
-		t.Fatalf("notification must point at the cockpit's adopt path, got %v", notes)
+	if len(notes) != 1 || !strings.Contains(notes[0], "isn't in llmpilot") || !strings.Contains(evs[0].Message, "Add Account") {
+		t.Fatalf("notice must name the account and the event the in-app fix, got %v / %q", notes, evs[0].Message)
 	}
 	if strings.Contains(notes[0], "llmpilot init") {
 		t.Fatalf("notification still sends the user to a terminal: %v", notes)

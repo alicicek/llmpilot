@@ -98,7 +98,7 @@ func TestNoticeDispatchToSubscriber(t *testing.T) {
 
 	var mu sync.Mutex
 	fallbackCalls := 0
-	notify := d.NoticeDispatcher(func(_ context.Context, _, _ string) {
+	notify := d.NoticeDispatcher(func(context.Context, Notice) {
 		mu.Lock()
 		fallbackCalls++
 		mu.Unlock()
@@ -110,10 +110,13 @@ func TestNoticeDispatchToSubscriber(t *testing.T) {
 	resp, rd := connectNotices(t, srv, d.authToken)
 	defer resp.Body.Close() //nolint:errcheck // test
 
-	notify(context.Background(), "llmpilot", "a at 80% — resets 15:04")
+	notify(context.Background(), Notice{Kind: NoticeStopped, AccountID: "a", Title: "a is at its limit",
+		Body: "Back at 15:04", Level: "active", Sound: true,
+		Action: &NoticeAction{ID: "switch", Title: "Switch to b", Target: "b"}})
 
 	n := readNotice(t, rd)
-	if n.Title != "llmpilot" || n.Body != "a at 80% — resets 15:04" {
+	if n.Title != "a is at its limit" || n.Body != "Back at 15:04" || n.Kind != NoticeStopped ||
+		n.Level != "active" || !n.Sound || n.AccountID != "a" || n.Action == nil || n.Action.Target != "b" {
 		t.Fatalf("notice = %+v", n)
 	}
 	if n.ID == "" {
@@ -127,27 +130,30 @@ func TestNoticeDispatchToSubscriber(t *testing.T) {
 	}
 }
 
-// TestNoticeFallbackWithNoSubscriber proves the wrapped legacy notifier
-// fires when nobody is connected to /v1/notices at dispatch time — the
-// headless-CLI / no-app-running path.
+// TestNoticeFallbackWithNoSubscriber proves the fallback fires when nobody
+// is connected to /v1/notices at dispatch time, and that production's nil
+// fallback means silence — never a banner of llmpilot's own making.
 func TestNoticeFallbackWithNoSubscriber(t *testing.T) {
 	d, _ := noticesDaemon(t)
 
 	var mu sync.Mutex
 	var got []string
-	notify := d.NoticeDispatcher(func(_ context.Context, title, body string) {
+	notify := d.NoticeDispatcher(func(_ context.Context, n Notice) {
 		mu.Lock()
-		got = append(got, title+"|"+body)
+		got = append(got, n.Title+"|"+n.Body)
 		mu.Unlock()
 	})
 
-	notify(context.Background(), "llmpilot", "no one is listening")
+	notify(context.Background(), Notice{Title: "t", Body: "no one is listening"})
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(got) != 1 || got[0] != "llmpilot|no one is listening" {
+	if len(got) != 1 || got[0] != "t|no one is listening" {
 		t.Fatalf("fallback calls = %v, want exactly one", got)
 	}
+	// Production: nil fallback, nobody listening — must not panic, must
+	// not post anything anywhere.
+	d.NoticeDispatcher(nil)(context.Background(), Notice{Title: "silent"})
 }
 
 // TestNoticeSubscriberDisconnectReturnsToFallback proves the bus is
@@ -159,14 +165,14 @@ func TestNoticeSubscriberDisconnectReturnsToFallback(t *testing.T) {
 
 	var mu sync.Mutex
 	fallbackCalls := 0
-	notify := d.NoticeDispatcher(func(_ context.Context, _, _ string) {
+	notify := d.NoticeDispatcher(func(context.Context, Notice) {
 		mu.Lock()
 		fallbackCalls++
 		mu.Unlock()
 	})
 
 	resp, rd := connectNotices(t, srv, d.authToken)
-	notify(context.Background(), "llmpilot", "first")
+	notify(context.Background(), Notice{Title: "first"})
 	_ = readNotice(t, rd)
 	if err := resp.Body.Close(); err != nil {
 		t.Fatal(err)
@@ -178,7 +184,7 @@ func TestNoticeSubscriberDisconnectReturnsToFallback(t *testing.T) {
 	// regression (fallback never firing) still fails the test.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		notify(context.Background(), "llmpilot", "second")
+		notify(context.Background(), Notice{Title: "second"})
 		mu.Lock()
 		calls := fallbackCalls
 		mu.Unlock()

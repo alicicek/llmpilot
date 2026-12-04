@@ -140,15 +140,41 @@ vulnerability.
 
 ## A note on Anthropic's terms
 
-llmpilot uses the OAuth credential Claude Code stores on your Mac. Anthropic's
-policy (as of February 2026) limits that credential to *"ordinary use of Claude
-Code and native Anthropic applications."* The ban on using it *"on behalf of
-their users"* is aimed at hosted SaaS proxies; a local, personal tool like this
-is not addressed either way. Running several Max plans and switching between them
-is not explicitly prohibited, but it lives in a gray zone, and some multi-account
-users have reported automated account actions. llmpilot never sends your
-credentials anywhere — but you should decide, informed, whether this fits your
-use. The [FAQ](docs/FAQ.md) has the full picture.
+As of 2 November 2026, Anthropic's
+[legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)
+says:
+
+> **OAuth authentication** is intended exclusively for purchasers of Claude
+> Free, Pro, Max, Ultra, Team, and Enterprise subscription plans and is
+> designed to support ordinary use of Claude Code and other native Anthropic
+> applications.
+
+> Anthropic does not permit third-party developers to offer Claude.ai login
+> into their own applications, or to route requests through Free, Pro, Max,
+> or Ultra plan credentials on behalf of their users. Moreover, developers may
+> not collect, store, or intermediate Claude.ai credentials or session tokens
+> — sign-in to a Claude account must complete through Anthropic's own flow.
+
+> Advertised usage limits for Pro, Max, and Ultra plans assume ordinary,
+> individual usage of Claude Code and the Agent SDK.
+
+What llmpilot does, plainly:
+
+- **Sign-in is Anthropic's.** Adding an account runs Claude Code's own sign-in
+  on Anthropic's page. llmpilot has no login of its own and never sees your
+  password.
+- **It keeps copies of your sign-ins on your Mac.** To switch, llmpilot keeps a
+  copy of each account's Claude Code sign-in in your Keychain (the
+  `llmpilot-backups` item) and writes the one you switch to back where Claude
+  Code reads it.
+- **Nothing leaves your Mac.** Your limits are read from Anthropic, with each
+  account's own sign-in, and no llmpilot server ever sees a Claude token.
+
+Keeping those copies is storing credentials, and the wording above doesn't
+carve out a personal tool used only by the account's owner. Anthropic hasn't
+said how it applies here, and some people with several accounts have reported
+automated account actions. This isn't legal advice: read the terms and decide,
+informed, whether this fits how you use Claude.
 
 ## Develop
 

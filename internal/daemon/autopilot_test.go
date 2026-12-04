@@ -416,9 +416,9 @@ func TestWatchOnlyHeadroomNotice(t *testing.T) {
 		Reason:         "a at 95% (five_hour) — held: sam@work has headroom but is watch-only",
 	}}
 	d.maybeRotate(context.Background())
-	want := "b has headroom, but it's watch-only — move it into the fleet and the autopilot can use it"
-	if len(*notes) != 1 || (*notes)[0] != want {
-		t.Fatalf("want the move-it nudge, got %v", *notes)
+	want := "b has room, but it's watched · make it switchable and the autopilot can use it"
+	if len(*notes) != 1 || (*notes)[0] != "The autopilot can't switch to b. Make it switchable in llmpilot." {
+		t.Fatalf("want the make-switchable nudge, got %v", *notes)
 	}
 	if len(*switched) != 0 {
 		t.Fatalf("a hold must not switch: %v", *switched)

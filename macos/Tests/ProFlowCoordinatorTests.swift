@@ -221,8 +221,8 @@ final class ProFlowCoordinatorTests: XCTestCase {
         await CheckoutDecider.watch(
             api: api, fleet: fleet, quote: quote, ask: ask, presented: presented, pollDelay: 0.01)
 
-        XCTAssertEqual(winback.state, .armed)
-        XCTAssertEqual(ask.offerRung, .discountTrial)
+        XCTAssertEqual(winback.state, .intact, "the lower offer is retired: a verdict never arms it")
+        XCTAssertEqual(ask.offerRung, .full)
         // The verdict ended the handoff: "finish in your browser" must not
         // outlive a tab that sits on the "Nothing was charged" page.
         XCTAssertNil(ask.handoffURL)
@@ -246,7 +246,7 @@ final class ProFlowCoordinatorTests: XCTestCase {
         await CheckoutDecider.watch(
             api: api, fleet: fleet, quote: quote, ask: ask, presented: presented, pollDelay: 0.01)
 
-        XCTAssertEqual(winback.state, .armed)
+        XCTAssertEqual(winback.state, .intact, "the lower offer is retired: a verdict never arms it")
     }
 
     func testNoOutcomeByTheWatchCeilingDecidesNothing() async {
@@ -334,7 +334,7 @@ final class ProFlowCoordinatorTests: XCTestCase {
         api.licenseResult = .success(license(status: "none", outcome: "declined"))
         await watchA.value
         XCTAssertEqual(winbackA.decisionsPending, 0)
-        XCTAssertEqual(winbackA.state, .armed, "the daemon's verdict arms once it lands")
+        XCTAssertEqual(winbackA.state, .intact, "the verdict lands; the lower offer is retired")
 
         // Paid.
         let winbackP = freshWinback()
@@ -514,7 +514,8 @@ final class ProFlowCoordinatorTests: XCTestCase {
         XCTAssertEqual(winback.state, .intact, "the watch holds the verdict while the sheet is up")
         ask.checkoutSheetClosed()
         await watch.value
-        XCTAssertEqual(winback.state, .armed, "the held verdict delivers once the sheet closes")
+        XCTAssertEqual(winback.state, .intact, "the held verdict delivers; the lower offer is retired")
+        XCTAssertFalse(ask.browserOpen, "the delivered verdict ends the handoff line")
     }
 
     func testCloseWhileTheBrowserOwnsTheSurfaceNeverArms() async {
@@ -567,8 +568,11 @@ final class ProFlowCoordinatorTests: XCTestCase {
             DaemonEvent(at: now.addingTimeInterval(-8 * 86_400), kind: "switch", accountID: "a", message: "", late: nil),
             // Wrong kind.
             DaemonEvent(at: now.addingTimeInterval(-3600), kind: "schedule", accountID: "a", message: "", late: nil),
+            // The daemon's actual autopilot switch kind — the count read
+            // zero for every real user before this was counted.
+            DaemonEvent(at: now.addingTimeInterval(-7200), kind: "autoswitch", accountID: "b", message: "", late: nil),
         ]
-        XCTAssertEqual(ProFlowLogic.caughtThisWeek(events: events, now: now), 2)
+        XCTAssertEqual(ProFlowLogic.caughtThisWeek(events: events, now: now), 3)
     }
 
     func testAskStatsMirrorTheWebsPerRenderProps() {

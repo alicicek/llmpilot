@@ -12,6 +12,7 @@ final class RecordingUNCenter: UNCenter, @unchecked Sendable {
     private(set) var authorizationRequests = 0
     private(set) var foregroundBannersEnabled = 0
     private(set) var added: [(id: String, title: String, body: String)] = []
+    private(set) var notices: [Notice] = []
 
     func authorizationStatus() async -> UNAuthorizationStatus {
         statusReads += 1
@@ -29,8 +30,9 @@ final class RecordingUNCenter: UNCenter, @unchecked Sendable {
         foregroundBannersEnabled += 1
     }
 
-    func add(id: String, title: String, body: String) async throws {
-        added.append((id, title, body))
+    func add(_ notice: Notice) async throws {
+        added.append((notice.id, notice.title, notice.body))
+        notices.append(notice)
     }
 }
 
@@ -113,18 +115,46 @@ final class NoticeNotifierTests: XCTestCase {
         XCTAssertEqual(center.authorizationRequests, 0)
     }
 
-    // MARK: - foreground presentation (review 2026-08-08 P0-2)
+    // MARK: - presentation and content (design v2)
 
-    /// The async delegate spelling must actually expose the ObjC
-    /// completion-handler selector — if the bridge ever broke, the delegate
-    /// would install and then silently never be consulted, reintroducing
-    /// "no banner while the cockpit is frontmost".
-    func testForegroundBannerDelegateExposesTheWillPresentSelectorAndShowsBanners() async {
-        let delegate = ForegroundBannerDelegate.shared
-        XCTAssertTrue(
-            delegate.responds(
-                to: NSSelectorFromString("userNotificationCenter:willPresentNotification:withCompletionHandler:")),
-            "the async willPresent spelling stopped bridging to the ObjC selector")
+    /// The async delegate spellings must expose the ObjC completion-handler
+    /// selectors — if the bridge broke, the delegate would install and then
+    /// silently never be consulted.
+    func testNoticeDelegateExposesTheObjCSelectors() async {
+        let delegate = NoticeDelegate.shared
+        XCTAssertTrue(delegate.responds(
+            to: NSSelectorFromString("userNotificationCenter:willPresentNotification:withCompletionHandler:")))
+        XCTAssertTrue(delegate.responds(
+            to: NSSelectorFromString("userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:")))
+    }
+
+    /// No banner while llmpilot is in front — the view updates instead; a
+    /// passive notice never banners; sound only when the daemon asked.
+    func testPresentation() {
+        XCTAssertEqual(NoticeDelegate.presentation(inFront: true, level: .timeSensitive, hasSound: true), [.list])
+        XCTAssertEqual(NoticeDelegate.presentation(inFront: false, level: .passive, hasSound: false), [.list])
+        XCTAssertEqual(NoticeDelegate.presentation(inFront: false, level: .active, hasSound: false), [.banner, .list])
+        XCTAssertEqual(NoticeDelegate.presentation(inFront: false, level: .timeSensitive, hasSound: true),
+                       [.banner, .list, .sound])
+    }
+
+    /// The daemon's notice becomes content as worded: the fact as title, the
+    /// account as thread, its level, its sound, its one action.
+    func testContentCarriesLevelThreadSoundAndAction() {
+        let n = Notice(id: "1", at: Date(), kind: "needs_you", title: "rin hits its 5-hour limit in ≈ 15 min",
+                       body: "theo has 93% left", accountID: "rin", level: "time_sensitive", sound: true,
+                       action: NoticeAction(id: "switch", title: "Switch to theo", target: "theo"))
+        let c = NoticeContent.make(n)
+        XCTAssertEqual(c.title, n.title)
+        XCTAssertEqual(c.threadIdentifier, "rin")
+        XCTAssertEqual(c.interruptionLevel, .timeSensitive)
+        XCTAssertNotNil(c.sound)
+        XCTAssertEqual(c.categoryIdentifier, "llmpilot.switch.Switch to theo")
+        XCTAssertEqual(c.userInfo["target"] as? String, "theo")
+        let quiet = NoticeContent.make(Notice(id: "2", at: Date(), title: "Switched to theo", body: "b", level: "passive"))
+        XCTAssertEqual(quiet.interruptionLevel, .passive)
+        XCTAssertNil(quiet.sound)
+        XCTAssertEqual(quiet.categoryIdentifier, "")
     }
 
     /// The interlock's fail case, called out explicitly by the chunk 5B

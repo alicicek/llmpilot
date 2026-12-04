@@ -69,12 +69,12 @@ final class StatuslineEditorTests: XCTestCase {
         api.statuslinePreviewResult = .success(Fixtures.preview)
         let model = StatuslineEditorModel(api: api)
         await model.load()
-        XCTAssertEqual(model.err, "statusline.json is unreadable — showing defaults. unexpected EOF")
+        XCTAssertEqual(model.err, "Your status line settings couldn't be read — showing the default. unexpected EOF")
 
         let api2 = StubCockpitAPI() // both results default to .failure(DaemonError.down)
         let model2 = StatuslineEditorModel(api: api2)
         await model2.load()
-        XCTAssertEqual(model2.err, "Editor unreachable — daemon not running or too old.")
+        XCTAssertEqual(model2.err, "The editor can't load while llmpilot isn't watching. Start it from the menu bar.")
     }
 
     func testLoadSeedsSavedAndDraftIdentically() async {

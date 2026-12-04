@@ -8,24 +8,31 @@ interface Props {
 }
 const {
   title = "llmpilot — your Claude accounts, on autopilot",
-  description = "An open-source macOS companion for Claude Code — it watches usage across every account, switches to headroom before you hit a wall, and books fresh windows while you sleep. Free core, one-time Pro. Zero telemetry; tokens never leave your Mac.",
+  description = "A Mac menu bar app that shows when each Claude account runs out. Its autopilot, paid once, switches Claude Code before a limit stops you. Free app, open source.",
   noindex = false,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
-const ogImage = new URL("/og.png", Astro.site).href;
+const ogImage = new URL("/og.jpg", Astro.site).href;
 ---
 
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#1E1E21" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f7f5f1" />
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex" />}
+    <link
+      rel="preload"
+      href="/fonts/inter-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
 

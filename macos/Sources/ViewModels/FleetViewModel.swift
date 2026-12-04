@@ -16,23 +16,6 @@ final class FleetViewModel: ObservableObject {
         case moveToApplications // translocated or running off the DMG
     }
 
-    enum IconMode: String, CaseIterable, Identifiable {
-        case ring        // default: 5h/weekly gauge at a glance
-        case percent     // compact "23%"
-        case bars        // tiny runway bars
-        case iconOnly
-
-        var id: String { rawValue }
-        var label: String {
-            switch self {
-            case .ring: return "Ring gauge"
-            case .percent: return "Compact %"
-            case .bars: return "Runway bars"
-            case .iconOnly: return "Icon only"
-            }
-        }
-    }
-
     @Published private(set) var state: DaemonState?
     @Published private(set) var status: Status = .connecting
     @Published private(set) var startGate: StartGate?
@@ -58,12 +41,9 @@ final class FleetViewModel: ObservableObject {
     @Published var pendingOpenPaywall = false
 
     @AppStorage("privacyMode") var privacyMode = false
-    @AppStorage("iconMode") private var iconModeRaw = IconMode.ring.rawValue
-
-    var iconMode: IconMode {
-        get { IconMode(rawValue: iconModeRaw) ?? .ring }
-        set { iconModeRaw = newValue.rawValue }
-    }
+    /// The glance action in flight (hold | switch_back | resume | pause), so
+    /// its control can say "Holding…" and refuse a double press.
+    @Published private(set) var autopilotBusy: AutopilotAction?
 
     private let api: DaemonAPI
     private let trialMarker: TrialMarkerStore
@@ -315,7 +295,7 @@ final class FleetViewModel: ObservableObject {
     // App-voice, no plumbing shouting: the failure card already says what
     // to do (Try again); this is the persistent-case escalation detail.
     static let daemonUnreachableError =
-        "The engine started but never answered. If this keeps happening, `llmpilot daemon status` in a terminal shows why."
+        "llmpilot started but didn't answer. If it keeps happening, copy the diagnostics and email them to support@llmpilot.dev."
 
     /// Auto-open the cockpit window exactly once EVER — but burn the one-shot
     /// only after the window is confirmed VISIBLE. macOS cooperative
@@ -374,6 +354,82 @@ final class FleetViewModel: ObservableObject {
             try? await refresh()
         } catch {
             lastError = error.localizedDescription
+        }
+    }
+
+    /// Renames an account (empty: back to the default). The new name
+    /// arrives with the refreshed state; a refusal lands in lastError.
+    func rename(_ id: String, to name: String) async {
+        lastError = nil
+        do {
+            try await api.rename(accountID: id, to: name)
+            try? await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// An account's email for the line under its name: nil when emails are
+    /// hidden, or when the name already is the email.
+    func emailLine(for account: AccountState) -> String? {
+        guard !privacyMode, !account.email.isEmpty, account.email != account.label else { return nil }
+        return account.email
+    }
+
+    /// The five-state answer, exactly as the daemon worded it — with
+    /// privacy names when "Hide Email Addresses" is on.
+    var glance: Glance? {
+        guard let g = state?.glance else { return nil }
+        guard privacyMode else { return g }
+        var names: [String: String] = [:]
+        for a in accounts where !a.label.isEmpty { names[a.label] = displayName(for: a) }
+        return g.redacting(names)
+    }
+
+    /// Runs one autopilot control and refreshes, so the glance moves at once.
+    func run(_ action: AutopilotAction) async {
+        guard autopilotBusy == nil else { return }
+        autopilotBusy = action
+        lastError = nil
+        defer { autopilotBusy = nil }
+        do {
+            try await api.autopilot(action)
+            try? await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    /// The glance's Next-line action — the same verb wherever it's offered
+    /// (popover, cockpit, a notification's button).
+    func perform(_ next: GlanceNext) async {
+        switch next.action {
+        case "hold": await run(.hold)
+        case "release_hold": await run(.releaseHold)
+        case "switch_back": await run(.switchBack(to: next.target))
+        case "resume": await run(.resume)
+        case "switch":
+            if let target = next.target { await switchTo(target) }
+        case "add_account": LoginWindowController.shared.open()
+        default: break
+        }
+    }
+
+    /// A notification's button (or a plain click on it): the same action the
+    /// app's own control runs.
+    func handleNoticeAction(_ action: String, target: String?) {
+        switch action {
+        case "switch":
+            if let target { Task { await switchTo(target) } }
+        case "switch_back":
+            Task { await run(.switchBack(to: target)) }
+        case "sign_in":
+            let email = accounts.first { $0.id == target }?.email
+            LoginWindowController.shared.open(email: email)
+        case "add_account":
+            LoginWindowController.shared.open()
+        default:
+            NativeCockpitWindowController.shared.open(fleet: self)
         }
     }
 
@@ -593,12 +649,14 @@ final class FleetViewModel: ObservableObject {
         }
     }
 
+    /// An account's name on screen: its label (copy deck: label first, the
+    /// email only where there's room); "Account 2" when emails are hidden.
     func displayName(for account: AccountState) -> String {
         guard privacyMode else {
-            return account.email.isEmpty ? account.label : account.email
+            return account.label.isEmpty ? account.email : account.label
         }
         let idx = accounts.firstIndex(where: { $0.id == account.id }) ?? 0
-        return Format.alias(index: idx, of: accounts.count)
+        return Format.alias(index: idx)
     }
 
     func isActive(_ account: AccountState) -> Bool { account.id == state?.activeID }
@@ -624,17 +682,5 @@ final class FleetViewModel: ObservableObject {
             return "autopilot on · switches before the wall"
         }
         return "autopilot on · switches at \(Int(percent.rounded()))%"
-    }
-
-    /// What the collapsed menu-bar icon renders: the ACTIVE account's session
-    /// and worst weekly percent (nil percents when nothing is known).
-    var iconGauge: (session: Int?, weekly: Int?) {
-        guard let active = accounts.first(where: { isActive($0) }) ?? accounts.first,
-              let buckets = active.snapshot?.buckets
-        else { return (nil, nil) }
-        let session = buckets.first(where: { $0.kind == "session" })?.percentInt
-        let weekly = buckets.filter { $0.kind.hasPrefix("weekly") }
-            .map(\.percentInt).max()
-        return (session, weekly)
     }
 }

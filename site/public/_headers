@@ -1,13 +1,16 @@
 # Cloudflare Workers Static Assets — cache rules.
-# Content-hashed build assets are immutable; product shots cache a day; HTML
-# stays revalidated (default) so deploys go live immediately.
+# Content-hashed build assets are immutable; fonts cache a year; the social
+# card caches a day; HTML stays revalidated (default) so deploys go live
+# immediately.
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/product/*
-  Cache-Control: public, max-age=86400
+# Font names carry no hash: when a font file changes, rename it (and update
+# global.css, Layout.astro and scripts/og-card.html) or visitors keep the old one.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
 
-/og.png
+/og.jpg
   Cache-Control: public, max-age=86400
 
 /*

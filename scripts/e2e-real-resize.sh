@@ -146,10 +146,10 @@ echo "== app launched (pid $APP_PID) — waiting for the native cockpit window =
 WINDOW=""
 for _ in $(seq 1 30); do
   WINDOW=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get name of windows" 2>/dev/null || true)
-  case "$WINDOW" in *llmpilot*) break ;; esac
+  case "$WINDOW" in *Today*) break ;; esac
   sleep 1
 done
-case "$WINDOW" in *llmpilot*) ;; *) echo "E2E REAL-RESIZE: FAIL — no cockpit window (AX: '$WINDOW')"; tail -20 "$ROOT/app.log"; exit 1 ;; esac
+case "$WINDOW" in *Today*) ;; *) echo "E2E REAL-RESIZE: FAIL — no cockpit window (AX: '$WINDOW')"; tail -20 "$ROOT/app.log"; exit 1 ;; esac
 
 frame() { # -> "x,y,w,h" of the cockpit window (AX: whole window, title bar included)
   # `|| true` inside the group, not after the pipeline: `set -o pipefail` is
@@ -157,7 +157,7 @@ frame() { # -> "x,y,w,h" of the cockpit window (AX: whole window, title bar incl
   # from inside a `$(frame)` assignment with no diagnosis. An empty answer
   # falls through to the callers' own explicit checks, which say what went
   # wrong.
-  { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"llmpilot\" to get {position, size}" 2>/dev/null || true; } | tr -d ' '
+  { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"Today\" to get {position, size}" 2>/dev/null || true; } | tr -d ' '
 }
 f_x() { echo "$1" | cut -d, -f1; }
 f_y() { echo "$1" | cut -d, -f2; }
@@ -167,7 +167,7 @@ f_h() { echo "$1" | cut -d, -f4; }
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" >/dev/null 2>&1 || true
 # Start well ABOVE the floor in both axes, so a drag that stops at the floor
 # is visibly a shrink and not the size it already had.
-osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"llmpilot\" to set {position, size} to {{60, 60}, {1400, 1000}}" >/dev/null 2>&1 || true
+osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"Today\" to set {position, size} to {{60, 60}, {1400, 1000}}" >/dev/null 2>&1 || true
 sleep 1.5
 START=$(frame)
 echo "== cockpit start frame (x,y,w,h): $START =="

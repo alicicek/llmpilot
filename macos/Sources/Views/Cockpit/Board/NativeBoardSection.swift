@@ -18,6 +18,8 @@ struct NativeBoardSection: View {
     /// Why a stored purchase is off on this Mac, if it is: the offer's button
     /// leads to the license instead of offering a trial.
     var licenseLock: String? = nil
+    /// Opens an account in the inspector.
+    var onInspect: (String) -> Void = { _ in }
 
     @State private var selectedID: String?
 
@@ -69,9 +71,13 @@ struct NativeBoardSection: View {
                         Task { await actions.delete(id: id) }
                     },
                     onFullyBooked: { actions.flashLocal($0) },
-                    onPlan: { accountID, rolling, nextAt in
-                        Task { await actions.setPlan(accountID: accountID, rolling: rolling, nextAt: nextAt) }
+                    onPlan: { accountID, rolling, nextAt, allDay in
+                        Task { await actions.setPlan(accountID: accountID, rolling: rolling, nextAt: nextAt, allDay: allDay) }
                     },
+                    onInspect: onInspect,
+                    names: fleet.privacyMode
+                        ? Dictionary(uniqueKeysWithValues: state.accounts.map { ($0.id, fleet.displayName(for: $0)) })
+                        : [:],
                     reservedTrailing: selectedInspector == nil ? 0 : BoardInspector.panelWidth,
                     selectedID: $selectedID)
 

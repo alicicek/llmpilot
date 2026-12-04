@@ -1,0 +1,7 @@
+Inter 4.001 — Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+The files here are subsets of InterVariable.woff2 from https://rsms.me/inter
+(fetched 2026-12-01): weight axis only (optical size pinned to 14), cut to the
+latin and latin-ext ranges with fonttools. They are served from this site so
+no third-party font host sees a visitor.

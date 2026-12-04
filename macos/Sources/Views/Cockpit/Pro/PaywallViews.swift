@@ -110,7 +110,7 @@ enum PausedCTA: Equatable {
     var label: String {
         switch self {
         case .tryFree(let days): return "Try it free for \(days) days"
-        case .turnOn: return "Turn on the autopilot"
+        case .turnOn: return "Turn On the Autopilot"
         }
     }
 }
@@ -419,7 +419,7 @@ private struct TrialTimelineView: View {
                 why: "We email you a reminder before anything is charged.", tone: CockpitTheme.warnRaw),
             Stop(
                 when: longDate(charge, locale: locale),
-                why: "\(amt), charged once. We cancel the renewal automatically. Yours for life.",
+                why: "\(amt), charged once. Nothing renews. Yours for life.",
                 tone: CockpitTheme.rail),
         ]
     }
@@ -802,7 +802,7 @@ struct PaywallRemindScreen: View {
                     .accessibilityLabel("When should we remind you?")
                     .accessibilityIdentifier("remind-offsets")
 
-                    Text("Cancelling takes one click in Settings. No penalties, no fees.")
+                    Text("Cancel any time before then in Settings › Pro. No penalties, no fees.")
                         .font(CockpitTheme.Onboarding.status)
                         .foregroundColor(CockpitTheme.sec)
                         .padding(.top, FlowLayout.disclosureToClosing)
@@ -1030,7 +1030,7 @@ struct PaywallPausedScreen: View {
                     .padding(.top, FlowLayout.headlineToLede)
 
                     if let caught = ask.caughtThisWeek, caught > 0 {
-                        Text("While it ran, the autopilot caught \(caught) \(caught == 1 ? "window" : "windows") this week.")
+                        Text("While it ran, the autopilot switched you \(caught) \(caught == 1 ? "time" : "times") before the wall this week.")
                             .font(CockpitTheme.Onboarding.body)
                             .padding(.top, FlowLayout.visualToDisclosure)
                     }
@@ -1107,7 +1107,7 @@ struct PaywallNoTermsScreen: View {
         OnboardingStage(position: dots, dotsIdentifier: "step-dots") {
             ZStack(alignment: .topTrailing) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Turn on the autopilot")
+                    Text("Turn On the Autopilot")
                         .font(CockpitTheme.Onboarding.headline)
                         .tracking(CockpitTheme.Onboarding.headlineTracking)
                         .lineSpacing(CockpitTheme.Onboarding.headlineLineSpacing)

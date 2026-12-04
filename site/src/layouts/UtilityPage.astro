@@ -1,0 +1,79 @@
+---
+/*
+ * The shell for the small pages people land on from the app, an email or a
+ * dead link: the same framed column as the home page, one short message.
+ */
+import Layout from "./Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  noindex?: boolean;
+  eyebrow: string;
+}
+const { title, description, noindex = false, eyebrow } = Astro.props;
+---
+
+<Layout title={title} description={description} noindex={noindex}>
+  <SiteHeader minimal />
+  <main class="band util">
+    <div class="frame util-frame">
+      <div class="util-col">
+        <p class="eyebrow">{eyebrow}</p>
+        <slot />
+      </div>
+    </div>
+  </main>
+  <footer class="util-fine">llmpilot · Not affiliated with Anthropic</footer>
+</Layout>
+
+<style>
+  .util {
+    padding-top: var(--header-h);
+  }
+  .util-frame {
+    display: flex;
+    align-items: center;
+    min-height: calc(100vh - var(--header-h) - 54px);
+    min-height: calc(100svh - var(--header-h) - 54px);
+    padding: var(--section) var(--pad-x);
+  }
+  .util-col {
+    width: 100%;
+    max-width: 640px;
+  }
+  .util-col :global(h1) {
+    margin-top: 16px;
+    font-size: var(--fs-hero);
+    line-height: 1.2;
+    font-weight: 700;
+    color: #000;
+    text-wrap: balance;
+  }
+  .util-col :global(.sub) {
+    max-width: 52ch;
+    margin-top: 20px;
+    font-size: 18px;
+    line-height: 27px;
+    color: var(--sec);
+    text-wrap: pretty;
+  }
+  .util-col :global(.cta) {
+    margin-top: 32px;
+  }
+  .util-col :global(.fine) {
+    max-width: 56ch;
+    margin-top: 24px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--ter);
+  }
+  .util-fine {
+    padding: 16px 24px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--sec);
+  }
+</style>

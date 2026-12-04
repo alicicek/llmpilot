@@ -12,13 +12,13 @@ import SwiftUI
 enum StashCopy {
     static let header = "Kept sign-ins from switching"
     static let body =
-        "A switch found these signed in but not in your fleet, so it kept them — " +
+        "A switch found these signed in but not in llmpilot, so it kept them — " +
         "add one to watch it here, or discard it to delete its stored credential."
     static let unknownAccount = "unknown account"
     static let keptPrefix = "kept "
     static let deadExpiry = "sign-in expired — log in to this account again to use it"
     static var deadSuffix: String { " · " + deadExpiry }
-    static let addAccount = "Add account"
+    static let addAccount = "Add Account"
     static let adding = "Adding…"
     static let discard = "Discard sign-in"
     static let confirmDiscard = "Delete for good?"

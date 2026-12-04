@@ -58,7 +58,7 @@ final class AddAccountModelTests: XCTestCase {
             "Finish signing in in your browser. This updates on its own the moment you approve.")
         XCTAssertEqual(
             AddAccountCopy.doneMessage(outcome: "added", email: "b@example.dev"),
-            "b@example.dev joined your fleet — switch to it any time.")
+            "b@example.dev is added — switch to it any time.")
         XCTAssertEqual(
             AddAccountCopy.doneMessage(outcome: "updated", email: "b@example.dev"),
             "b@example.dev is signed in again.")
@@ -67,8 +67,8 @@ final class AddAccountModelTests: XCTestCase {
             "b@example.dev is signed in — Claude Code is using it.")
         XCTAssertEqual(
             AddAccountCopy.doneMessage(outcome: nil, email: nil),
-            "The account joined your fleet — switch to it any time.")
-        XCTAssertEqual(AddAccountCopy.signInAgain, "Sign in again")
+            "The account is added — switch to it any time.")
+        XCTAssertEqual(AddAccountCopy.signInAgain, "Sign In Again")
         XCTAssertEqual(
             AddAccountCopy.moveWarning("/Users/mira/.claude"),
             "The sign-in leaves /Users/mira/.claude — a terminal using that folder will need to sign in again.")
@@ -106,7 +106,7 @@ final class AddAccountModelTests: XCTestCase {
         await model.runBrowserSignIn()
 
         XCTAssertEqual(model.phase, .done)
-        XCTAssertEqual(model.doneMessage, "b@example.dev joined your fleet — switch to it any time.")
+        XCTAssertEqual(model.doneMessage, "b@example.dev is added — switch to it any time.")
         XCTAssertEqual(closes, 1)
         XCTAssertTrue(opened.isEmpty, "Claude Code opens the browser, never the app")
         XCTAssertEqual(api.startedLoginEmails, [nil])

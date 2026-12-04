@@ -48,6 +48,15 @@ struct ApiError: LocalizedError, Equatable {
 /// and mutations alike — requires the Bearer install token; only GET / (the
 /// static cockpit files) is open. `cGet` and `cSend` attach it to every
 /// request, so no method below can opt out.
+extension CockpitDaemonAPI {
+    /// Stubs that predate the Week view answer "not here".
+    func week() async throws -> WeekDoc { throw DaemonError.down }
+    /// Stubs that predate working hours ignore all-day.
+    func setWindowPlan(accountID: String, rolling: Bool, nextAt: Date?, allDay: Bool) async throws -> WindowPlan {
+        try await setWindowPlan(accountID: accountID, rolling: rolling, nextAt: nextAt)
+    }
+}
+
 protocol CockpitDaemonAPI: DaemonAPI {
     // GET /v1/schedules (server.go:52,405-415).
     func schedules() async throws -> [ScheduleRecord]
@@ -63,6 +72,8 @@ protocol CockpitDaemonAPI: DaemonAPI {
     // POST /v1/window-plans — one account's rolling / one-off window starts
     // (windowplan.go); entitlement-gated 402 server-side.
     func setWindowPlan(accountID: String, rolling: Bool, nextAt: Date?) async throws -> WindowPlan
+    // The same, with Keep it rolling's all-day choice.
+    func setWindowPlan(accountID: String, rolling: Bool, nextAt: Date?, allDay: Bool) async throws -> WindowPlan
 
     // GET /v1/history (server.go:68,851-864).
     func history(accountID: String, kind: String, scope: String?) async throws -> [HistorySample]
@@ -72,6 +83,8 @@ protocol CockpitDaemonAPI: DaemonAPI {
 
     // GET /v1/analytics (server.go:69,878-972).
     func analytics(days: Int) async throws -> AnalyticsResponse
+    // GET /v1/week (internal/daemon/week.go) — the Week view.
+    func week() async throws -> WeekDoc
 
     // GET /v1/statusline/preview (server.go:70; statusline.go:52-92).
     // `config` previews a DRAFT config JSON string; nil previews the saved one.
@@ -200,7 +213,7 @@ extension HTTPDaemonClient: CockpitDaemonAPI {
         }
         let (data, resp): (Data, URLResponse)
         do {
-            (data, resp) = try await URLSession.shared.data(for: req)
+            (data, resp) = try await DaemonSession.shared.data(for: req)
         } catch let e as URLError where e.code == .cancelled {
             // URLSession surfaces Task cancellation as URLError(.cancelled),
             // never CancellationError (measured 2026-08-07) — map it back so
@@ -239,7 +252,7 @@ extension HTTPDaemonClient: CockpitDaemonAPI {
         req.timeoutInterval = timeout
         let (data, resp): (Data, URLResponse)
         do {
-            (data, resp) = try await URLSession.shared.data(for: req)
+            (data, resp) = try await DaemonSession.shared.data(for: req)
         } catch let e as URLError where e.code == .cancelled {
             throw CancellationError()
         } catch {
@@ -300,9 +313,13 @@ extension HTTPDaemonClient: CockpitDaemonAPI {
     }
 
     func setWindowPlan(accountID: String, rolling: Bool, nextAt: Date?) async throws -> WindowPlan {
+        try await setWindowPlan(accountID: accountID, rolling: rolling, nextAt: nextAt, allDay: false)
+    }
+
+    func setWindowPlan(accountID: String, rolling: Bool, nextAt: Date?, allDay: Bool) async throws -> WindowPlan {
         let body = WindowPlanRequest(
             accountID: accountID, rolling: rolling,
-            nextAt: nextAt.map { ISO8601DateFormatter().string(from: $0) })
+            nextAt: nextAt.map { ISO8601DateFormatter().string(from: $0) }, allDay: allDay)
         let data = try await cPost("v1/window-plans", body: body)
         return try DaemonDates.decoder().decode(WindowPlan.self, from: data)
     }
@@ -323,6 +340,10 @@ extension HTTPDaemonClient: CockpitDaemonAPI {
     func doctor() async throws -> DoctorReport {
         try DaemonDates.decoder().decode(
             DoctorReport.self, from: try await cGet("v1/doctor", timeout: 60))
+    }
+
+    func week() async throws -> WeekDoc {
+        try DaemonDates.decoder().decode(WeekDoc.self, from: try await cGet("v1/week", query: [:], timeout: 10))
     }
 
     func analytics(days: Int = 30) async throws -> AnalyticsResponse {

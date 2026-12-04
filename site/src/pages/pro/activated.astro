@@ -1,6 +1,5 @@
 ---
-import Layout from "../../layouts/Layout.astro";
-import Brandmark from "../../components/Brandmark.astro";
+import UtilityPage from "../../layouts/UtilityPage.astro";
 import CtaButton from "../../components/CtaButton.astro";
 
 // Checkout success_url target (?session_id={CHECKOUT_SESSION_ID}). The native
@@ -9,35 +8,30 @@ import CtaButton from "../../components/CtaButton.astro";
 // poller finishes the job; the page only confirms and points back at the app.
 ---
 
-<Layout
-  title="llmpilot — payment confirmed"
-  description="Checkout is complete. Open llmpilot on your Mac — Pro turns on by itself."
+<UtilityPage
+  title="llmpilot — trial started"
+  description="Checkout is complete and your free trial has started. Open llmpilot on your Mac and Pro turns on by itself."
+  eyebrow="Checkout complete"
   noindex
 >
-  <header class="hdr">
-    <Brandmark />
-  </header>
-  <main class="wrap">
-    <p class="eyebrow">checkout — paid</p>
-    <h1>Payment confirmed.</h1>
-    <p class="sub">
-      Your receipt is on its way by email. Open llmpilot on your Mac — Pro
-      turns on by itself, usually within seconds.
+  <h1>Your free trial has started.</h1>
+  <p class="sub">
+    Nothing is charged until the trial ends. Open llmpilot on your Mac. Pro
+    turns on by itself, usually within seconds.
+  </p>
+  <div class="note">
+    <p class="note-body">
+      If Pro isn't on after a minute, open llmpilot's Settings and choose
+      Restore by email. A one-time code arrives at the email you used at
+      checkout.
     </p>
-    <div class="card">
-      <p class="card-lead">llmpilot finishes activation on its own.</p>
-      <p class="card-body">
-        If Pro isn't on after a minute, open Settings → License → Restore by
-        email — a one-time code arrives at your receipt address.
-      </p>
-    </div>
-    <p class="ref" id="ref-row" hidden>
-      checkout reference <span class="mono-num" id="ref-tail"></span>
-    </p>
-    <div class="cta">
-      <CtaButton href="/" variant="quiet" size="lg">Back to llmpilot</CtaButton>
-    </div>
-  </main>
+  </div>
+  <p class="fine" id="ref-row" hidden>
+    Checkout reference <span class="num" id="ref-tail"></span>
+  </p>
+  <div class="cta">
+    <CtaButton href="/" variant="quiet">Go to the home page</CtaButton>
+  </div>
 
   <script>
     // Truncated tail only — enough to quote at support, not the whole id.
@@ -51,57 +45,18 @@ import CtaButton from "../../components/CtaButton.astro";
   </script>
 
   <style>
-    .hdr {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 14px 24px;
-    }
-    .wrap {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: clamp(80px, 18vh, 200px) 24px;
-    }
-    h1 {
-      margin: 18px 0 0;
-      font-size: var(--fs-hero);
-      font-weight: 700;
-      line-height: 1.05;
-      letter-spacing: -0.02em;
-      color: var(--text);
-    }
-    .sub {
-      margin: 18px 0 0;
-      max-width: 44ch;
-      font-size: var(--fs-sub);
-      color: var(--sec);
-    }
-    .card {
-      margin: 26px 0 0;
-      max-width: 52ch;
-      padding: 14px 16px;
+    .note {
+      max-width: 56ch;
+      margin-top: 32px;
+      padding: 16px 18px;
       border: 1px solid var(--hair);
-      border-radius: var(--r-lg);
-      background: var(--panel);
+      border-radius: 8px;
+      background: #fff;
     }
-    .card-lead {
-      margin: 0;
-      font-size: var(--fs-label);
-      font-weight: 600;
-      color: var(--text);
-    }
-    .card-body {
-      margin: 6px 0 0;
-      font-size: var(--fs-label);
-      line-height: 1.55;
+    .note-body {
+      font-size: 14px;
+      line-height: 21px;
       color: var(--sec);
-    }
-    .ref {
-      margin: 22px 0 0;
-      font-size: 12px;
-      color: var(--ter);
-    }
-    .cta {
-      margin: 30px 0 0;
     }
   </style>
-</Layout>
+</UtilityPage>

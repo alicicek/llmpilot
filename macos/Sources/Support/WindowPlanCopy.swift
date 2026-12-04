@@ -71,18 +71,36 @@ enum PlanRow {
     /// Code is signed in to this account where its windows start (the active
     /// account, or a watched one in its own folder) — otherwise the start
     /// waits for it.
-    static func rollingCaption(sessionReset: Date?, now: Date, pausedDailyTimes: Bool, signedIn: Bool = true, timeZone: TimeZone = .current) -> String {
+    /// Rolling keeps to working hours unless the plan runs all day — the
+    /// same rule as pilotapi.PlannedStart (inWorkingHours): a start outside
+    /// 09:00–20:00 moves to the next 09:00.
+    static func workingStart(_ t: Date, timeZone: TimeZone = .current) -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let h = cal.component(.hour, from: t)
+        if h >= 9 && h < 20 { return t }
+        let day = h >= 20 ? cal.date(byAdding: .day, value: 1, to: t) ?? t : t
+        return cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? t
+    }
+
+    static func rollingCaption(sessionReset: Date?, now: Date, pausedDailyTimes: Bool, signedIn: Bool = true,
+                               allDay: Bool = false, timeZone: TimeZone = .current) -> String {
         var caption: String
-        switch (sessionReset.map { $0 > now } ?? false, signedIn) {
+        let open = sessionReset.map { $0 > now } ?? false
+        let start = (open ? sessionReset! : now)
+        let next = allDay ? start : workingStart(start, timeZone: timeZone)
+        let deferred = next > start.addingTimeInterval(60)
+        switch (open || deferred, signedIn) {
         case (true, true):
-            caption = "Next window starts \(hm(sessionReset!, timeZone))"
+            caption = "Next window starts \(hm(next, timeZone))"
         case (true, false):
-            caption = "Next window starts \(hm(sessionReset!, timeZone)) if Claude Code is signed in to this account then"
+            caption = "Next window starts \(hm(next, timeZone)) if Claude Code is signed in to this account then"
         case (false, true):
             caption = "Starting a window now"
         case (false, false):
             caption = "Starts a window once Claude Code is signed in to this account"
         }
+        if deferred { caption += " · working hours" }
         if pausedDailyTimes { caption += " · daily times paused" }
         return caption
     }
@@ -94,7 +112,11 @@ enum PlanRow {
 /// minute-of-day starts up to midnight. A reset tomorrow draws nothing: the
 /// open window covers the rest of today. The chain carries on past the day.
 enum RollingChain {
-    static func starts(reset: Date?, now: Date, calendar: Calendar = .current, windowMinutes: Int = 300) -> [Int] {
+    /// Back-to-back starts to midnight; without `allDay` only those inside
+    /// working hours (09:00–20:00), the same rule the background helper
+    /// starts windows by.
+    static func starts(reset: Date?, now: Date, calendar: Calendar = .current, windowMinutes: Int = 300,
+                       allDay: Bool = true) -> [Int] {
         func minutes(_ d: Date) -> Int {
             let c = calendar.dateComponents([.hour, .minute], from: d)
             return (c.hour ?? 0) * 60 + (c.minute ?? 0)
@@ -108,6 +130,10 @@ enum RollingChain {
         }
         var out: [Int] = []
         while start < 24 * 60 {
+            if !allDay {
+                if start < 9 * 60 { start = 9 * 60 }
+                if start >= 20 * 60 { break }
+            }
             out.append(start)
             start += windowMinutes
         }

@@ -28,9 +28,10 @@ enum Format {
         return "as of \(Int(age / 86400)) d ago"
     }
 
-    /// Privacy alias for an account at a fleet position: "acct 2/4".
-    static func alias(index: Int, of total: Int) -> String {
-        "acct \(index + 1)/\(total)"
+    /// The privacy-mode name: "Account 2" — no counter, no brackets (the
+    /// status line says "acct 2").
+    static func alias(index: Int) -> String {
+        "Account \(index + 1)"
     }
 
     static func percent(_ p: Int) -> String { "\(p)%" }

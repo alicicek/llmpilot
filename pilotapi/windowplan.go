@@ -10,6 +10,31 @@ type WindowPlan struct {
 	AccountID string     `json:"account_id"`
 	Rolling   bool       `json:"rolling,omitempty"`
 	NextAt    *time.Time `json:"next_at,omitempty"`
+	// AllDay lets a rolling plan start windows through the night. Off by
+	// default: rolling keeps to working hours, because Anthropic's limits
+	// assume ordinary, individual use, not Claude kept busy 24/7.
+	AllDay bool `json:"all_day,omitempty"`
+}
+
+// Working hours for a rolling plan, local time: windows start from
+// WorkStartHour and never at or after WorkEndHour.
+const (
+	WorkStartHour = 9
+	WorkEndHour   = 20
+)
+
+// inWorkingHours moves a start outside working hours to the next
+// WorkStartHour in t's own location.
+func inWorkingHours(t time.Time) time.Time {
+	h := t.Hour()
+	if h >= WorkStartHour && h < WorkEndHour {
+		return t
+	}
+	day := t
+	if h >= WorkEndHour {
+		day = t.AddDate(0, 0, 1)
+	}
+	return time.Date(day.Year(), day.Month(), day.Day(), WorkStartHour, 0, 0, 0, t.Location())
 }
 
 // Empty reports a plan that asks for nothing (and need not be stored).
@@ -42,10 +67,14 @@ func PlannedStart(now time.Time, plan WindowPlan, snap *UsageSnapshot) (time.Tim
 		if !known {
 			return time.Time{}, false
 		}
-		if reset == nil {
-			return now, true
+		at := now
+		if reset != nil {
+			at = reset.Add(StartMargin)
 		}
-		return reset.Add(StartMargin), true
+		if !plan.AllDay {
+			at = inWorkingHours(at.In(now.Location()))
+		}
+		return at, true
 	}
 	if plan.NextAt != nil {
 		at := plan.NextAt.Add(StartMargin)

@@ -1,0 +1,26 @@
+---
+/*
+ * One band of the framed column. The section's bottom hairline crosses the
+ * whole viewport; the inner frame carries the left and right hairlines.
+ * `flush` drops the inner padding for panels that fill the frame edge to edge.
+ */
+interface Props {
+  id?: string;
+  flush?: boolean;
+  tone?: "paper" | "white";
+  class?: string;
+}
+const { id, flush = false, tone = "paper", class: cls = "" } = Astro.props;
+---
+
+<section id={id} class="band">
+  <div class:list={["frame", { pad: !flush, "tone-white": tone === "white" }, cls]}>
+    <slot />
+  </div>
+</section>
+
+<style>
+  .tone-white {
+    background: #fff;
+  }
+</style>

@@ -792,7 +792,7 @@ func (s *sweep) checkFrozen(accounts []store.Account) {
 			// that cannot succeed.
 			continue
 		}
-		remedy := Remedy{Verb: VerbSwitch, Label: "Switch to it", Target: a.ID, Command: "llmpilot switch " + a.Label}
+		remedy := Remedy{Verb: VerbSwitch, Label: "Switch to it", Target: a.ID, Command: "llmpilot switch " + a.ID}
 		if s.in.Pinned == nil || s.isPinned(a) {
 			// A watched lane cannot be a switch target — the engine refuses
 			// it — so offering the verb here would be offering a 409. With no

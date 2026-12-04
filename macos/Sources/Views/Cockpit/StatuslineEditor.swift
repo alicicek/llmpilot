@@ -407,10 +407,7 @@ struct StatuslineEditorView: View {
     // MARK: - offline (StatuslineDialog.tsx:192-197)
 
     private var offlineView: some View {
-        (
-            Text(StatuslineEditorCopy.offlinePrefix)
-                + Text(StatuslineEditorCopy.offlineCommand).fontWeight(.semibold).font(.system(size: 12, design: .monospaced))
-        )
+        Text(StatuslineEditorCopy.offlinePrefix)
         .font(.system(size: 12))
         .foregroundColor(CockpitTheme.sec)
         .fixedSize(horizontal: false, vertical: true)
@@ -834,9 +831,7 @@ struct StatuslineEditorView: View {
                     .foregroundColor(CockpitTheme.grayDot)
                     .accessibilityHidden(true)
                 Text(name)
-                    .font(.system(size: 9, weight: .bold))
-                    .tracking(0.5)
-                    .textCase(.uppercase)
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundColor(onLine ? CockpitTheme.accTx : CockpitTheme.sec)
                 if spec?.fleet == true {
                     Text(StatuslineEditorCopy.daemonBadge)

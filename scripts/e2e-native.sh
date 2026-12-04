@@ -176,11 +176,11 @@ else
   WINDOW=""
   for _ in $(seq 1 30); do
     WINDOW=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get name of windows" 2>/dev/null || true)
-    case "$WINDOW" in *llmpilot*) break ;; esac
+    case "$WINDOW" in *Today*) break ;; esac
     sleep 1
   done
   case "$WINDOW" in
-    *llmpilot*) echo "== cockpit window auto-opened (AX: windows = $WINDOW) ==" ;;
+    *Today*) echo "== cockpit window auto-opened (AX: windows = $WINDOW) ==" ;;
     *) echo "E2E NATIVE: FAIL — no auto-opened window (AX: '$WINDOW')"; exit 1 ;;
   esac
 fi
@@ -230,11 +230,11 @@ if [ "${E2E_XCUI:-0}" != "1" ]; then
   TOUR_WINDOW=""
   for _ in $(seq 1 30); do
     TOUR_WINDOW=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get name of windows" 2>/dev/null || true)
-    case "$TOUR_WINDOW" in "llmpilot"|"llmpilot, "*|*", llmpilot"|*", llmpilot, "*) break ;; esac
+    case "$TOUR_WINDOW" in "Today"|"Today, "*|*", Today"|*", Today, "*) break ;; esac
     sleep 1
   done
   case "$TOUR_WINDOW" in
-    "llmpilot"|"llmpilot, "*|*", llmpilot"|*", llmpilot, "*) echo "== tour: native cockpit window open (AX: windows = $TOUR_WINDOW) ==" ;;
+    "Today"|"Today, "*|*", Today"|*", Today, "*) echo "== tour: native cockpit window open (AX: windows = $TOUR_WINDOW) ==" ;;
     *) echo "E2E NATIVE: FAIL — no native cockpit window for the tour walk (AX: '$TOUR_WINDOW')"; tail -20 "$ROOT/tour-app.log"; exit 1 ;;
   esac
 
@@ -267,7 +267,7 @@ tell application "System Events"
     -- AXStandardWindow)" raised -1719, and the blanket try that came with
     -- it turned every fault into a silent NOTFOUND, which is what made the
     -- real cause invisible. The error handler below reports instead.
-    set win to window "llmpilot"
+    set win to window "Today"
     set elems to entire contents of win
     repeat with i from 1 to (count of elems)
       try

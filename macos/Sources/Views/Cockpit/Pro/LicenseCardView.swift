@@ -126,7 +126,7 @@ struct LicenseCardView: View {
                     // it belongs, on the corridor's custom canvas.
                     // `pwGhost` also stays for genuine text links, which is
                     // what "Cancel trial" beside this is.
-                    Button("Turn on the autopilot", action: onTurnOn)
+                    Button("Turn On the Autopilot", action: onTurnOn)
                         .accessibilityIdentifier("license-turn-on")
                 }
                 if canCancel, !confirming {

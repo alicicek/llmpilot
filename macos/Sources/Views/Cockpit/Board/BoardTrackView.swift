@@ -188,22 +188,25 @@ struct BoardTrackView: View {
         }
     }
 
+    /// The live window, blue: the one open 5-hour window on this account,
+    /// labelled with when it resets. (It wraps past midnight on the left.)
     @ViewBuilder private var midWindowBadge: some View {
         if let mid {
-            let x0 = px(Double(mid.start))
+            let x0 = mid.start > mid.end ? 0 : px(Double(mid.start))
             let x1 = px(Double(mid.end))
             let w = max(0, x1 - x0)
             ZStack {
-                BoardDiagonalHatch(stripeColor: CockpitTheme.hatch, backgroundColor: CockpitTheme.hatchBg, stripeWidth: 3, period: 7.5)
-                Text("in use — resets \(BoardSchedule.fmtHM(mid.end))")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundColor(CockpitTheme.text)
+                RoundedRectangle(cornerRadius: 7).fill(CockpitTheme.accB)
+                Text(w > 120 ? "live · resets \(BoardSchedule.fmtHM(mid.end))" : "live")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(CockpitTheme.accTx)
+                    .lineLimit(1)
             }
-            .frame(width: w, height: 15)
-            .clipShape(RoundedRectangle(cornerRadius: 2))
-            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(CockpitTheme.hair, lineWidth: 1))
-            .position(x: x0 + w / 2, y: 88 + 7.5)
+            .frame(width: w, height: 30)
+            .position(x: x0 + w / 2, y: 34 + 15)
             .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel("Live window, resets \(BoardSchedule.fmtHM(mid.end))")
         }
     }
 
@@ -405,7 +408,8 @@ struct BoardTrackView: View {
             ZStack(alignment: .topLeading) {
                 BoardChargeBlock(
                     trigger: trigger, reset: v, squareLeft: chained, squareRight: nextChained,
-                    dragging: model.draggingIndex == i, hovered: model.hoveredIndex == i
+                    dragging: model.draggingIndex == i, hovered: model.hoveredIndex == i,
+                    done: v <= nowMinutes && trigger < v && model.draggingIndex != i
                 )
 
                 if chained {

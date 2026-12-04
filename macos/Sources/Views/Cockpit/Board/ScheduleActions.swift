@@ -61,9 +61,9 @@ final class ScheduleActions: ObservableObject {
     }
 
     /// Rolling on/off, or a one-tap start at `nextAt` (nil cancels it).
-    func setPlan(accountID: String, rolling: Bool, nextAt: Date?) async {
+    func setPlan(accountID: String, rolling: Bool, nextAt: Date?, allDay: Bool = false) async {
         do {
-            _ = try await api.setWindowPlan(accountID: accountID, rolling: rolling, nextAt: nextAt)
+            _ = try await api.setWindowPlan(accountID: accountID, rolling: rolling, nextAt: nextAt, allDay: allDay)
         } catch {
             route(error)
         }

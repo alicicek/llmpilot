@@ -155,19 +155,19 @@ echo "== app launched (pid $APP_PID) — waiting for the native cockpit window =
 WINDOW=""
 for _ in $(seq 1 30); do
   WINDOW=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get name of windows" 2>/dev/null || true)
-  case "$WINDOW" in *llmpilot*) break ;; esac
+  case "$WINDOW" in *Today*) break ;; esac
   sleep 1
 done
-case "$WINDOW" in *llmpilot*) ;; *) echo "E2E REAL-CLICK: FAIL — no cockpit window (AX: '$WINDOW')"; tail -20 "$ROOT/app.log"; exit 1 ;; esac
+case "$WINDOW" in *Today*) ;; *) echo "E2E REAL-CLICK: FAIL — no cockpit window (AX: '$WINDOW')"; tail -20 "$ROOT/app.log"; exit 1 ;; esac
 # Bring it to the front and give it room: real clicks land on whatever is
 # on top, and the demo fleet's four lanes must all be INSIDE the window (a
 # lane below the bottom edge is not the app's pixel — it is whatever sits
 # behind the window). 1180x1000 is the cockpit default width at a height
 # that shows every demo lane on a 13" display.
 osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $APP_PID) to true" >/dev/null 2>&1 || true
-osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"llmpilot\" to set {position, size} to {{40, 40}, {1180, 1000}}" >/dev/null 2>&1 || true
+osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"Today\" to set {position, size} to {{40, 40}, {1180, 1000}}" >/dev/null 2>&1 || true
 sleep 1.5
-WIN_FRAME=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"llmpilot\" to get {position, size}" 2>/dev/null | tr -d ' ')
+WIN_FRAME=$(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to tell window \"Today\" to get {position, size}" 2>/dev/null | tr -d ' ')
 echo "== cockpit window frame (x,y,w,h): $WIN_FRAME =="
 inside_window() { # <x> <y> -> 0 if the point is inside the cockpit window
   python3 - "$WIN_FRAME" "$1" "$2" <<'PY'
@@ -182,7 +182,7 @@ PY
 ax_frame_by_id() {
   osascript <<OSA 2>/dev/null
 with timeout of 60 seconds
-tell application "System Events" to tell (first process whose unix id is $APP_PID) to tell window "llmpilot"
+tell application "System Events" to tell (first process whose unix id is $APP_PID) to tell window "Today"
   set gs to (entire contents)
   repeat with g in gs
     try
@@ -199,7 +199,8 @@ end tell
 end timeout
 OSA
 }
-sheets() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get count of sheets of window \"llmpilot\"" 2>/dev/null || echo "?"; }
+# Settings is its own window now (⌘, from anywhere): count it.
+settings_windows() { osascript -e "tell application \"System Events\" to tell (first process whose unix id is $APP_PID) to get count of (windows whose name is \"Settings\")" 2>/dev/null || echo "?"; }
 
 # Only click when llmpilot owns the pixel — anything else is a covered
 # window, which is a property of the desktop, not of the app.
@@ -235,23 +236,23 @@ done
 [ "$LANDED" = "1" ] || { echo "E2E REAL-CLICK: FAIL — a real click on track-$TARGET did not book a schedule (count $(count_for $TARGET)) — the tap never completed (F18: an exception on the first tick aborts createAt before onCreate); raw: $(dget -s "$BASE/v1/schedules")"; exit 1; }
 echo "== real click on the track booked a schedule for $TARGET (count 1) =="
 
-# ---- 2. REAL click on ⚙ AFTER the track click: the sheet must open ----
+# ---- 2. REAL click on ⚙ AFTER the track click: Settings must open ----
 # This is the F18 assertion: after the first board tick, a SwiftUI Button
 # in the same window must still receive real mouse-downs.
 sleep 0.5
 click_checked "$GX" "$GY" "the Settings gear"
 OPENED=0
 for _ in $(seq 1 20); do
-  [ "$(sheets)" = "1" ] && { OPENED=1; break; }
+  [ "$(settings_windows)" = "1" ] && { OPENED=1; break; }
   sleep 0.5
 done
-[ "$OPENED" = "1" ] || { echo "E2E REAL-CLICK: FAIL — a real click on ⚙ after the track click opened no Settings sheet (sheets=$(sheets)) — the window is click-dead (F18)"; exit 1; }
-echo "== real click on ⚙ opened the Settings sheet (sheets=1) =="
+[ "$OPENED" = "1" ] || { echo "E2E REAL-CLICK: FAIL — a real click on ⚙ after the track click opened no Settings window ($(settings_windows)) — the window is click-dead (F18)"; exit 1; }
+echo "== real click on ⚙ opened the Settings window =="
 
-# ---- 3. dismiss + a second real click on the track: still alive ----
-osascript -e 'tell application "System Events" to key code 53' >/dev/null 2>&1 || true
+# ---- 3. close it (⌘W) + a second real click on the track: still alive ----
+osascript -e 'tell application "System Events" to keystroke "w" using command down' >/dev/null 2>&1 || true
 sleep 0.8
-[ "$(sheets)" = "0" ] || { echo "E2E REAL-CLICK: FAIL — Escape did not close the Settings sheet (sheets=$(sheets))"; exit 1; }
+[ "$(settings_windows)" = "0" ] || { echo "E2E REAL-CLICK: FAIL — ⌘W did not close the Settings window ($(settings_windows))"; exit 1; }
 CX2=$(python3 -c "print(int($TX + $TW*0.4))")
 click_checked "$CX2" "$CY" "the board track (2nd)"
 LANDED2=0

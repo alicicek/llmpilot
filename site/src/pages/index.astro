@@ -1,493 +1,861 @@
 ---
+import { Picture } from "astro:assets";
 import Layout from "../layouts/Layout.astro";
-import Brandmark from "../components/Brandmark.astro";
-import Section from "../components/Section.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import Band from "../components/Band.astro";
 import CtaButton from "../components/CtaButton.astro";
-import WindowFrame from "../components/WindowFrame.astro";
-import TrustRow from "../components/TrustRow.astro";
 import Faq from "../components/Faq.astro";
 import Footer from "../components/Footer.astro";
-import StatuslineBand from "../components/islands/StatuslineBand.tsx";
 import CommandChip from "../components/islands/CommandChip.tsx";
-import InstallTabs from "../components/islands/InstallTabs.tsx";
 import ProPricing from "../components/islands/ProPricing.tsx";
+import heroScene from "../assets/scene-lighthouse.jpg";
+import closingScene from "../assets/scene-plane.jpg";
+import appPopover from "../assets/app-popover.png";
 
-// Product shots live in public/ (served verbatim). Dimensions are the known
-// fixture size 1440×900 — set explicitly to reserve layout space (no CLS).
-const COCKPIT = "/assets/product/product-cockpit-dark.png";
-const BURNRATE = "/assets/product/product-burnrate-dark.png";
+const CASK = "brew install --cask alicicek/tap/llmpilot";
 
-const BREW = "brew install alicicek/tap/llmpilot";
-const GITHUB = "https://github.com/alicicek/llmpilot";
-const RELEASES = "https://github.com/alicicek/llmpilot/releases/latest";
+// The strip under the hero: four facts, each true of the shipped app.
+const facts = [
+  "Free to use",
+  "Pay once for the autopilot",
+  "Signed and notarized",
+  "macOS 14 or later",
+];
+
+const free = [
+  "How much is left on every account",
+  "When you'll run out, in one line",
+  "Your limits inside Claude Code",
+  "Switch accounts by hand, no /login",
+];
+const autopilot = [
+  "Switches accounts before a limit stops you",
+  "Opens a fresh 5-hour window at a time you pick",
+  "Opens the next window as each one resets",
+  "Wakes a sleeping Mac for a start time you set, after a one-time setup",
+];
 ---
 
 <Layout>
-  <!-- header (outside the spine) -->
-  <header class="site-header">
-    <div class="header-inner">
-      <Brandmark />
-      <nav class="header-nav">
-        <a href={GITHUB} class="header-link">GitHub</a>
-        <CtaButton href="#install" size="default">Get llmpilot</CtaButton>
-      </nav>
-    </div>
-  </header>
+  <SiteHeader />
 
   <main>
-    <!-- 1 · HERO -->
-    <Section time="14:32" label="now" dot="red" first contentClass="hero">
-      <h1 class="hero-title">Your accounts,<br />on autopilot.</h1>
-      <p class="hero-sub">
-        llmpilot books fresh windows on a 24h timeline, watches every
-        account's real limits, and switches to headroom before the wall —
-        while you sleep or ship.
-      </p>
-      <div class="hero-cta">
-        <CtaButton href="/download" size="lg">Download llmpilot</CtaButton>
-        <CtaButton href="#plan" variant="quiet" size="lg">See it plan a window</CtaButton>
-      </div>
-      <p class="hero-meta">
-        macOS 13+ · signed &amp; notarized · free core
-      </p>
-      <div class="hero-chip">
-        <CommandChip client:visible command={BREW} />
-      </div>
-
-      <div class="cockpit-wrap">
-        <WindowFrame title="llmpilot — cockpit">
-          <div class="shot">
-            <img
-              src={COCKPIT}
-              width="1440"
-              height="900"
-              alt="llmpilot cockpit — a 24h timeline with four masked demo accounts, booked fresh windows as blue charge blocks, a chained seam riding the 09:00 reset, the now-line at 14:32, and honesty annotations."
-              loading="eager"
-              decoding="async"
-            />
-            <!-- fixture-true callouts, anchored to the real events -->
-            <span class="cline cline-chain" aria-hidden="true"></span>
-            <p class="callout callout-chain">
-              chained — guaranteed · rides the 09:00 reset
-            </p>
-            <span class="cline cline-fresh" aria-hidden="true"></span>
-            <p class="callout callout-fresh">
-              fresh window from 04:00 — you were asleep
+    <!-- HERO -->
+    <Band flush>
+      <div class="hero">
+        <Picture
+          src={heroScene}
+          formats={["avif", "webp"]}
+          widths={[760, 1264, 1896, 2528]}
+          sizes="(min-width: 1296px) 1264px, 100vw"
+          alt=""
+          loading="eager"
+          fetchpriority="high"
+          class="scene"
+        />
+        <div class="hero-copy">
+          <p class="proof">
+            <strong>The free app is open source.</strong> No telemetry.
+            Sign-ins are kept in your Mac's Keychain.
+          </p>
+          <div class="hero-words">
+            <h1>
+              <span>You were mid-task.</span>{" "}
+              <span>Then Claude hit its limit.</span>{" "}
+              <span>Next time, llmpilot switches first.</span>
+            </h1>
+            <p class="hero-sub">
+              llmpilot sits in your Mac's menu bar and shows when each Claude
+              account runs out. Its autopilot, paid once, switches Claude Code
+              to an account with room before you're stopped.
             </p>
           </div>
-        </WindowFrame>
-        <ul class="callout-captions">
-          <li>chained — guaranteed · rides the 09:00 reset</li>
-          <li>fresh window from 04:00 — you were asleep</li>
-        </ul>
+          <div class="hero-cta">
+            <CtaButton href="/download">Download for Mac</CtaButton>
+            <CtaButton href="#how" variant="white">See how it works</CtaButton>
+          </div>
+        </div>
       </div>
-    </Section>
+    </Band>
 
-    <!-- 2 · STATUSLINE BAND -->
-    <Section time="all day" label="in your prompt" dot="accent">
-      <h2 class="sec-title">One line, every account.</h2>
-      <p class="sec-body">
-        The statusline lives inside Claude Code and shows real limits for the
-        account you are on — plus where the autopilot would switch next. This is
-        the real render, from the shipped binary.
-      </p>
-      <div class="band-wrap">
-        <StatuslineBand client:visible />
-      </div>
-    </Section>
-
-    <!-- 3 · PLAN FRESH WINDOWS (the drag, moving) -->
-    <Section label="you plan tomorrow" dot="accent" id="plan">
-      <h2 class="sec-title">Plan fresh windows.</h2>
-      <p class="sec-body">
-        Choose when you want full capacity — llmpilot works backward and fires
-        the trigger that opens the window. Drag a reset along the 24h board;
-        positions the physics can't honor are locked and say why.
-      </p>
-      <div class="plan-wrap">
-        <WindowFrame title="llmpilot — scheduler">
-          <video
-            src="/assets/product/scheduler-drag.mp4"
-            poster="/assets/product/scheduler-drag-poster.png"
-            width="960"
-            height="428"
-            autoplay
-            muted
-            loop
-            playsinline
-            controls
-            preload="metadata"
-            aria-label="Dragging a reset along the 24-hour board: the booked window snaps to the 15-minute grid, a chained window rides the 09:00 reset, and locked positions explain themselves."
-          ></video>
-        </WindowFrame>
-        <p class="plan-cap">
-          the real board, masked demo accounts — a chained window rides the
-          09:00 reset, guaranteed
-        </p>
-      </div>
-    </Section>
-
-    <!-- 4 · WHAT RUNS OVERNIGHT -->
-    <Section time="04:00" label="fresh window fired" dot="green">
-      <h2 class="sec-title">What runs while you don't.</h2>
-      <ul class="dispatch">
-        <li><strong>watches</strong> — real limits, every account</li>
-        <li><strong>nudges</strong> — fresh windows open on schedule</li>
-        <li><strong>switches</strong> — headroom before the wall</li>
+    <!-- FACT STRIP -->
+    <Band flush>
+      <ul class="facts">
+        {facts.map((f) => <li>{f}</li>)}
       </ul>
-      <p class="stale">
-        <strong>stale data reads stale</strong> — as of 4 min ago, never old
-        numbers in live colors.
-      </p>
-      <div class="history-wrap">
-        <WindowFrame title="llmpilot — burn rate">
-          <img
-            src={BURNRATE}
-            width="1440"
-            height="262"
-            alt="llmpilot burn-rate projection for the current 5-hour window — a rising line with a dashed forecast to the reset, reading 'wall ≈ 15:15 · resets 19:00 — will be tight' and '≈ $22/h API-equivalent', from masked demo data."
+    </Band>
+
+    <!-- HOW: three cards on the morning glow -->
+    <Band id="how" flush>
+      <div class="glow pad">
+        <div class="head-row">
+          <h2 class="h2">
+            <span>It watches.</span>{" "}
+            <span>It switches.</span>{" "}
+            <span>You keep working.</span>
+          </h2>
+          <p class="lede head-lede">
+            One menu bar app for every Claude account you pay for.
+          </p>
+        </div>
+
+        <div class="cards">
+          <article class="card">
+            <p class="card-n num">01</p>
+            <p class="card-label amber">Autopilot · paid once</p>
+            <h3>Switches accounts before the limit stops you.</h3>
+            <p class="card-body">
+              Your menu bar shows a switch coming up to 30 minutes ahead. Then
+              Claude Code carries on from an account with room. No /login. You
+              can hold a switch, or undo it for 10 minutes after.
+            </p>
+            <div class="vis" aria-hidden="true">
+              <div class="meter">
+                <span class="meter-name">rin</span>
+                <span class="meter-track"><i class="fill-low" style="width:8%"></i></span>
+                <span class="meter-val num">8% left</span>
+              </div>
+              <p class="vis-note"><span class="tick"></span>Switched to theo</p>
+              <div class="meter">
+                <span class="meter-name">theo</span>
+                <span class="meter-track"><i class="fill-ok" style="width:93%"></i></span>
+                <span class="meter-val num">93% left</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="card">
+            <p class="card-n num">02</p>
+            <p class="card-label blue">Free</p>
+            <h3>One line tells you when you'll run out.</h3>
+            <p class="card-body">
+              No more checking /usage on every account. Your menu bar and your
+              terminal show one plain answer. Old numbers are marked old.
+            </p>
+            <div
+              class="vis"
+              role="img"
+              aria-label="Three example answers: Runs out tonight, about 21:00. Lasts until it resets. Out until it resets."
+            >
+              <p class="verdict num"><span class="dot d-amber"></span>Runs out tonight ≈ 21:00</p>
+              <p class="verdict"><span class="dot d-green"></span>Lasts until it resets</p>
+              <p class="verdict num"><span class="dot d-red"></span>Out until it resets</p>
+            </div>
+          </article>
+
+          <article class="card">
+            <p class="card-n num">03</p>
+            <p class="card-label amber">Autopilot · paid once</p>
+            <h3>The 5-hour clock starts before you do.</h3>
+            <p class="card-body">
+              Claude's 5-hour limit is a window that opens at your first
+              message. The autopilot can open it at 06:00 instead, so your reset
+              arrives ≈ 11:00 and not mid-afternoon.
+            </p>
+            <div class="vis" aria-hidden="true">
+              <div class="day">
+                <span class="win w1">Fresh window</span>
+                <span class="win w2">The next one</span>
+                <span class="you">You sit down at 09:00</span>
+              </div>
+              <div class="day-ticks num">
+                <span>06:00</span>
+                <span>≈ 11:00</span>
+                <span>≈ 16:00</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </Band>
+
+    <!-- WORTH: the one dark moment -->
+    <Band flush>
+      <div class="navy">
+        <div class="navy-copy">
+          <p class="card-label blue">Free</p>
+          <h2>See what your plans are worth.</h2>
+          <p class="navy-body">
+            llmpilot shows what your Claude Code use on this Mac is worth at
+            API prices: today, over the last 7 days, and against what your
+            plans cost.
+          </p>
+          <p class="navy-note">The picture is the real app with example accounts and figures.</p>
+        </div>
+        <div class="navy-shot">
+          <Picture
+            src={appPopover}
+            formats={["avif", "webp"]}
+            widths={[340, 680]}
+            sizes="340px"
+            width={340}
+            alt="The llmpilot menu bar window. rin is on the Max plan and llmpilot is switching to theo in about 25 minutes, with a Hold button. rin has used 80% of the 5-hour limit and 37% of the weekly limit. Below: worth at API prices, $168 today and $1,120 over 7 days, 12 times the plans' cost. Then three more accounts, each with its email and its limits: kai, mara and theo."
             loading="lazy"
-            decoding="async"
           />
-        </WindowFrame>
-        <p class="history-cap">
-          the burn-rate projection — it sees the wall coming before you do
-        </p>
+        </div>
       </div>
-    </Section>
+    </Band>
 
-    <!-- 5 · INSTALL -->
-    <Section time="19:00" label="resets" dot="accent" id="install">
-      <h2 class="sec-title">Install llmpilot.</h2>
-      <div class="install-wrap">
-        <InstallTabs client:visible />
+    <!-- INSTALL: one action -->
+    <Band id="install">
+      <div class="install">
+        <div>
+          <h2 class="h2">One download.</h2>
+          <p class="lede install-lede">
+            Open it and llmpilot uses the sign-in Claude Code already has.
+          </p>
+        </div>
+        <div class="install-act">
+          <CtaButton href="/download">Download for Mac</CtaButton>
+          <p class="install-meta">macOS 14 or later · signed and notarized</p>
+          <p class="install-or">Or with Homebrew</p>
+          <CommandChip client:visible command={CASK} />
+        </div>
       </div>
-      <p class="split">
-        The core is free and open source. Automatic switching, scheduling, and
-        wake are a one-time Pro purchase.
-      </p>
-      <div class="trust-wrap"><TrustRow /></div>
-    </Section>
+    </Band>
 
-    <!-- 6 · GET PRO -->
-    <Section time="21:05" label="the autopilot" dot="green" id="pro">
-      <h2 class="sec-title">Turn on the autopilot.</h2>
-      <p class="sec-body">
-        Pro is the part that acts while you don't. Everything else — statusline,
-        cockpit, menu bar, manual switching, analytics, notifications — is free
-        forever, no sign-up.
-      </p>
-      <ul class="pro-list">
-        <li><strong>switches automatically</strong> — moves you to headroom before the wall</li>
-        <li><strong>plans windows</strong> — the 24h board, chained resets, catch-up</li>
-        <li><strong>wakes the Mac</strong> — in time to open the window you booked</li>
-      </ul>
-      <div class="pro-buy">
-        <ProPricing client:visible />
-        <CtaButton href="#install">Install llmpilot</CtaButton>
+    <!-- PRICING -->
+    <Band id="pricing">
+      <h2 class="h2 pricing-h">
+        <span>Free to use.</span>{" "}
+        <span>Pay once for the autopilot.</span>
+      </h2>
+      <div class="plans">
+        <div class="plan">
+          <p class="plan-name">llmpilot</p>
+          <p class="plan-price">Free</p>
+          <ul>
+            {free.map((b) => <li>{b}</li>)}
+          </ul>
+        </div>
+        <div class="plan">
+          <p class="plan-name">The autopilot</p>
+          <div class="plan-price-slot">
+            <ProPricing client:visible />
+          </div>
+          <ul>
+            {autopilot.map((b) => <li>{b}</li>)}
+          </ul>
+        </div>
       </div>
-      <p class="pro-fine">
-        Start from the app: a 4-day free trial (card at checkout), then one
-        charge — not a subscription. Checkout opens in your browser, no
-        account, and
-        activation is automatic. Official downloads include Pro; building from
-        source gives you the free app.
+      <p class="fine">
+        Start the autopilot's free trial from the app. Your card is taken at
+        Stripe's checkout and charged once when the trial ends, unless you
+        cancel in Settings first. Not a subscription. One licence covers up to
+        4 Macs.
       </p>
-    </Section>
+    </Band>
 
-    <!-- 7 · FAQ -->
-    <Section label="questions" dot="graydot" last>
-      <h2 class="sec-title">Questions.</h2>
+    <!-- FAQ -->
+    <Band id="faq" tone="white">
       <Faq />
-      <p class="faq-more">
-        <a href="https://github.com/alicicek/llmpilot/blob/main/docs/FAQ.md"
-          >More in the full FAQ</a
-        >
-      </p>
-    </Section>
+    </Band>
+
+    <!-- CLOSING -->
+    <Band flush>
+      <div class="closing">
+        <Picture
+          src={closingScene}
+          formats={["avif", "webp"]}
+          widths={[760, 1264, 1896, 2528]}
+          sizes="(min-width: 1296px) 1264px, 100vw"
+          alt=""
+          loading="lazy"
+          class="scene"
+        />
+        <div class="closing-copy">
+          <h2 class="h2">Finish the task you started.</h2>
+          <p class="closing-sub">Your Claude accounts, on autopilot.</p>
+          <CtaButton href="/download">Download for Mac</CtaButton>
+        </div>
+      </div>
+    </Band>
   </main>
 
   <Footer />
 </Layout>
 
-<script>
-  // Motion is state-change only: the looping demo defers to reduced motion
-  // and waits for a deliberate play (controls stay available either way).
-  const video = document.querySelector<HTMLVideoElement>("#plan video");
-  if (video && matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    video.autoplay = false;
-    video.pause();
-  }
-</script>
-
 <style>
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 40;
-    background: color-mix(in srgb, var(--win) 82%, transparent);
-    backdrop-filter: saturate(140%) blur(12px);
-    border-bottom: 1px solid var(--hairsoft);
+  main {
+    padding-top: var(--header-h);
   }
-  .header-inner {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 14px 24px;
+  h1 span,
+  .h2 span {
+    display: block;
   }
-  .header-nav {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-  }
-  .header-link {
-    font-size: var(--fs-label);
-    font-weight: 600;
-    color: var(--sec);
-  }
-  .header-link:hover {
-    color: var(--text);
+  h1 span {
+    text-wrap: balance;
   }
 
-  /* hero */
-  .hero-title {
-    margin: 0;
+  /* ---- scenic panels: the photograph fills the frame, no overlay ---- */
+  .hero,
+  .closing {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .hero :global(picture),
+  .closing :global(picture) {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  .hero :global(.scene),
+  .closing :global(.scene) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .hero :global(.scene) {
+    object-position: 68% 40%;
+  }
+  .closing :global(.scene) {
+    object-position: 50% 70%;
+  }
+
+  /* ---- hero ---- */
+  .hero {
+    min-height: 710px;
+  }
+  .hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    max-width: 991px;
+    padding: 100px var(--pad-x) 0;
+  }
+  .proof {
+    align-self: flex-start;
+    padding: 2px 4px;
+    margin-left: -4px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 21px;
+    color: #000;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .proof strong {
+    font-weight: 600;
+  }
+  .hero-words {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  h1 {
     font-size: var(--fs-hero);
+    line-height: 1.2;
     font-weight: 700;
-    line-height: 1.04;
-    letter-spacing: -0.02em;
-    color: var(--text);
+    color: #000;
   }
   .hero-sub {
-    margin: 20px 0 0;
-    max-width: 34ch;
-    font-size: var(--fs-sub);
-    line-height: 1.45;
-    color: var(--sec);
+    max-width: 580px;
+    font-size: 18px;
+    line-height: 27px;
+    font-weight: 500;
+    color: #000;
+    text-wrap: pretty;
   }
   .hero-cta {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    margin: 28px 0 0;
-  }
-  .hero-meta {
-    margin: 12px 0 0;
-    font-size: 13px;
-    color: var(--ter);
-    font-variant-numeric: tabular-nums;
-  }
-  .hero-chip {
-    margin: 16px 0 0;
-  }
-  .cockpit-wrap {
-    margin: 40px 0 0;
   }
 
-  /* callouts over the cockpit shot */
-  .shot {
-    position: relative;
-  }
-  .callout {
-    position: absolute;
-    z-index: 2;
+  /* ---- fact strip ---- */
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     margin: 0;
-    padding: 6px 11px;
-    background: var(--panel);
-    border: 1px solid var(--hair);
-    border-radius: var(--r-md);
-    font-size: 12.5px;
-    line-height: 1.4;
-    color: var(--text);
-    white-space: nowrap;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  }
-  .cline {
-    position: absolute;
-    z-index: 1;
-    width: 1px;
-    background: var(--graydot);
-  }
-  .callout-chain {
-    left: 44.6%;
-    top: 24%;
-    transform: translateX(-50%);
-  }
-  .cline-chain {
-    left: 44.6%;
-    top: 16.4%;
-    height: 7.6%;
-  }
-  .callout-fresh {
-    left: 27.9%;
-    top: 33%;
-    margin-left: 10px;
-  }
-  .cline-fresh {
-    left: 27.9%;
-    top: 20%;
-    height: 13%;
-  }
-  .callout-captions {
-    display: none;
-    margin: 14px 0 0;
     padding: 0;
     list-style: none;
-    color: var(--sec);
-    font-size: 13px;
-    line-height: 1.7;
+  }
+  .facts li {
+    padding: 40px 16px;
+    text-align: center;
+    font-size: 14px;
+    line-height: 21px;
+    font-weight: 500;
+    color: var(--n-700);
+  }
+  .facts li + li {
+    border-left: 1px solid var(--hair);
   }
 
-  /* section shared */
-  .sec-title {
-    margin: 0;
-    font-size: var(--fs-section);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--text);
+  /* ---- how: glow + dark cards ---- */
+  .glow {
+    background: radial-gradient(
+      84% 84% at 52% 100%,
+      #ffc98a 0%,
+      #f3d9ae 24%,
+      #c4dcf6 50%,
+      #dfecfa 76%,
+      #fbfcfd 100%
+    );
   }
-  .sec-body {
-    margin: 14px 0 0;
-    max-width: 56ch;
-    color: var(--sec);
-    line-height: 1.55;
+  .head-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 32px;
   }
-  .band-wrap {
-    margin: 28px 0 0;
-    max-width: 760px;
+  .head-lede {
+    max-width: 500px;
+    padding-bottom: 6px;
+    color: var(--n-900);
   }
-
-  /* how-it-works */
-  .dispatch {
+  .cards {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
-    margin: 28px 0 0;
-    padding: 0;
-    list-style: none;
+    gap: 24px;
+    margin-top: 48px;
   }
-  .dispatch li {
-    padding: 14px 20px 14px 0;
-    border-top: 1px solid var(--hair);
-    color: var(--sec);
-    font-size: var(--fs-body);
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-height: 540px;
+    padding: 24px;
+    border-radius: 8px;
+    background: var(--n-900);
+    color: #fff;
   }
-  .dispatch strong {
-    color: var(--text);
-    font-weight: 600;
+  .card-n {
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--n-500);
   }
-  .stale {
-    margin: 22px 0 0;
-    color: var(--sec);
+  .card-label {
+    font-size: 14px;
+    line-height: 21px;
+    font-weight: 500;
   }
-  .stale strong {
-    color: var(--text);
-    font-weight: 600;
+  .card .card-label {
+    margin-top: 28px;
   }
-  .history-wrap {
-    margin: 32px 0 0;
-    max-width: 1000px;
+  .amber {
+    color: var(--on-dark-amber);
   }
-  .history-cap {
-    margin: 14px 0 0;
-    color: var(--ter);
+  .blue {
+    color: var(--on-dark-blue);
+  }
+  .card h3 {
+    margin-top: 14px;
+    font-size: 24px;
+    line-height: 33.6px;
+    font-weight: 500;
+    text-wrap: balance;
+  }
+  .card-body {
+    margin-top: 20px;
+    font-size: 14px;
+    line-height: 21px;
+    color: rgb(255 255 255 / 0.62);
+    text-wrap: pretty;
+  }
+  .vis {
+    display: grid;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 32px;
     font-size: 13px;
+    line-height: 20px;
   }
 
-  /* plan fresh windows */
-  .plan-wrap {
-    margin: 32px 0 0;
-    max-width: 1000px;
+  /* card 01 — two meters and the switch between them */
+  .meter {
+    display: grid;
+    grid-template-columns: 40px 1fr 64px;
+    align-items: center;
+    gap: 12px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.06);
   }
-  .plan-wrap video {
+  .meter-name {
+    font-weight: 500;
+  }
+  .meter-track {
+    height: 6px;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.12);
+    overflow: hidden;
+  }
+  .meter-track i {
     display: block;
+    height: 100%;
+    border-radius: 3px;
+  }
+  .fill-low {
+    min-width: 6px;
+    background: var(--on-dark-red);
+  }
+  .fill-ok {
+    background: var(--on-dark-green);
+  }
+  .meter-val {
+    text-align: right;
+    color: rgb(255 255 255 / 0.62);
+  }
+  .vis-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+    color: rgb(255 255 255 / 0.62);
+  }
+  .tick {
+    width: 1px;
+    height: 14px;
+    margin: 0 19px 0 20px;
+    background: rgb(255 255 255 / 0.3);
+  }
+
+  /* card 02 — the plain answers */
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.06);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .d-amber {
+    background: var(--on-dark-amber);
+  }
+  .d-green {
+    background: var(--on-dark-green);
+  }
+  .d-red {
+    background: var(--on-dark-red);
+  }
+
+  /* card 03 — a day with two windows on it */
+  .day {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    height: 40px;
+    /* room for the "You sit down" flag that stands on the strip */
+    margin-top: 28px;
+  }
+  .win {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .w1 {
+    border-radius: 8px 2px 2px 8px;
+    background: var(--on-dark-blue);
+    color: #06142e;
+  }
+  .w2 {
+    border-radius: 2px 8px 8px 2px;
+    background: rgb(91 157 255 / 0.22);
+    color: rgb(255 255 255 / 0.62);
+  }
+  /* 09:00 on a 06:00–16:00 strip: three tenths of the way along */
+  .you {
+    position: absolute;
+    bottom: 100%;
+    left: 30%;
+    padding: 0 0 12px 8px;
+    border-left: 2px solid #fff;
+    line-height: 16px;
+    white-space: nowrap;
+    color: rgb(255 255 255 / 0.62);
+  }
+  .day-ticks {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    color: rgb(255 255 255 / 0.62);
+  }
+  .day-ticks span:last-child {
+    text-align: right;
+  }
+
+  /* ---- worth: navy band ---- */
+  .navy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+    padding: 64px var(--pad-x) 0;
+    background: linear-gradient(200deg, var(--navy) 55%, var(--navy-2));
+    color: #fff;
+    overflow: hidden;
+  }
+  .navy-copy {
+    max-width: 420px;
+    padding-bottom: 64px;
+  }
+  .navy-copy h2 {
+    margin-top: 14px;
+    text-wrap: balance;
+    font-size: clamp(24px, 1.2vw + 18px, 32px);
+    line-height: 1.25;
+    font-weight: 600;
+  }
+  .navy-body {
+    margin-top: 16px;
+    font-size: 16px;
+    line-height: 24px;
+    color: rgb(255 255 255 / 0.7);
+    text-wrap: pretty;
+  }
+  .navy-note {
+    margin-top: 24px;
+    font-size: 13px;
+    line-height: 20px;
+    color: rgb(255 255 255 / 0.6);
+  }
+  /* The app's own window, set on the band's floor so its last row runs off the edge. */
+  .navy-shot {
+    align-self: end;
+    justify-self: start;
+    width: 340px;
+    max-width: 100%;
+    margin-bottom: -36px;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
+  }
+  .navy-shot :global(img) {
     width: 100%;
     height: auto;
-    background: var(--floor);
   }
-  .plan-cap {
-    margin: 14px 0 0;
-    color: var(--ter);
+
+  /* ---- install ---- */
+  .install {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+  .install-lede {
+    max-width: 380px;
+    margin-top: 16px;
+  }
+  .install-act {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    padding-top: 4px;
+  }
+  .install-meta {
+    margin-top: 12px;
     font-size: 13px;
+    line-height: 20px;
+    color: var(--ter);
+  }
+  .install-or {
+    margin: 40px 0 10px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--ter);
   }
 
-  /* install */
-  .install-wrap {
-    margin: 26px 0 0;
+  /* ---- pricing ---- */
+  .plans {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 48px;
+    border-top: 1px solid var(--hair);
   }
-  .split {
-    margin: 22px 0 0;
-    max-width: 52ch;
-    color: var(--sec);
+  .plan {
+    padding: 32px 48px 8px 0;
   }
-  .trust-wrap {
+  .plan + .plan {
+    padding-left: 48px;
+    padding-right: 0;
+    border-left: 1px solid var(--hair);
+  }
+  .plan-name {
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  .plan-price,
+  .plan-price-slot {
+    min-height: 34px;
+    margin-top: 8px;
+  }
+  .plan-price-slot :global(p:first-child) {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    height: 34px;
+  }
+  .plan-price {
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 600;
+  }
+  .plan ul {
+    display: grid;
+    gap: 12px;
     margin: 28px 0 0;
-  }
-
-  /* get pro */
-  .pro-list {
-    margin: 24px 0 0;
     padding: 0;
     list-style: none;
-    max-width: 560px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--n-700);
   }
-  .pro-list li {
-    padding: 12px 0;
-    border-top: 1px solid var(--hair);
-    color: var(--sec);
-    font-size: var(--fs-body);
+  .plan li {
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    gap: 10px;
   }
-  .pro-list strong {
-    color: var(--text);
-    font-weight: 600;
+  .plan li::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    margin: 9px 0 0 2px;
+    border-radius: 50%;
+    background: var(--n-400);
   }
-  .pro-buy {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 16px 28px;
-    margin: 28px 0 0;
-  }
-  .pro-fine {
-    margin: 18px 0 0;
-    max-width: 56ch;
-    color: var(--ter);
+  .fine {
+    max-width: 600px;
+    margin-top: 40px;
     font-size: 13px;
-    line-height: 1.6;
+    line-height: 20px;
+    color: var(--ter);
+    text-wrap: pretty;
   }
 
-  /* faq */
-  .faq-more {
-    margin: 24px 0 0;
-    font-size: var(--fs-label);
-    font-weight: 600;
+  /* ---- closing ---- */
+  .closing {
+    min-height: 500px;
+    border-top: 0;
   }
-  .faq-more a {
-    color: var(--acc-tx);
+  .closing-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    padding: 110px var(--pad-x) 0;
+    text-align: center;
   }
-  .faq-more a:hover {
-    color: var(--text);
+  .closing-sub {
+    margin-top: -8px;
+    font-size: 16px;
+    line-height: 24px;
+    color: #000;
   }
 
-  @media (max-width: 720px) {
-    .callout,
-    .cline {
-      display: none;
-    }
-    .callout-captions {
-      display: block;
-    }
-    .dispatch {
+  /* ---- smaller screens ---- */
+  @media (max-width: 980px) {
+    .cards {
       grid-template-columns: 1fr;
     }
-    .dispatch li {
-      padding: 12px 0;
+    .card {
+      min-height: 0;
     }
-    .hero-sub {
-      max-width: none;
+    .vis {
+      padding-top: 40px;
+    }
+    .head-row {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .navy,
+    .install {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .navy {
+      gap: 0;
+    }
+    .navy-copy {
+      padding-bottom: 40px;
+    }
+    .navy-shot {
+      justify-self: center;
+    }
+    .install {
+      gap: 32px;
+    }
+  }
+  /* Narrow screens: the words sit on paper and the scene follows them, its
+     top edge dissolving into the page, so no line of text crosses the hills. */
+  @media (max-width: 900px) {
+    .hero {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .hero-copy {
+      position: relative;
+      z-index: 1;
+      padding-top: 56px;
+    }
+    .hero :global(picture) {
+      position: static;
+      order: 2;
+      z-index: 0;
+      margin-top: -40px;
+      aspect-ratio: 3 / 2;
+      -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34%);
+      mask-image: linear-gradient(to bottom, transparent, #000 34%);
+    }
+    .hero :global(.scene) {
+      object-position: 82% 50%;
+    }
+  }
+  @media (max-width: 760px) {
+    .hero-copy {
+      gap: 28px;
+      padding-top: 40px;
+    }
+    .hero :global(picture) {
+      aspect-ratio: 5 / 4;
+    }
+    .hero-cta,
+    .hero-cta :global(.btn),
+    .install-act :global(.btn),
+    .closing-copy :global(.btn) {
+      width: 100%;
+    }
+    .facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .facts li {
+      padding: 24px 12px;
+    }
+    .facts li + li:nth-child(3) {
+      border-left: 0;
+    }
+    .facts li:nth-child(n + 3) {
+      border-top: 1px solid var(--hair);
+    }
+    .plans {
+      grid-template-columns: 1fr;
+    }
+    .plan,
+    .plan + .plan {
+      padding: 28px 0;
+      border-left: 0;
+    }
+    .plan + .plan {
+      border-top: 1px solid var(--hair);
+    }
+    .closing {
+      min-height: 420px;
+    }
+    .closing-copy {
+      padding-top: 64px;
     }
   }
 </style>

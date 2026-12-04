@@ -11,11 +11,10 @@ import Foundation
 //   ⑥ RECEIPT  free-vs-Pro boundary, and where the free trial is ANNOUNCED
 //   ⑦ REMIND   the timing choice, states no amount
 //   ⑧ PRICE    every consent fact, and the only checkout button
-// Pressing close on ⑧ IS the decline: the first ✕ surfaces the standing
-// lower offer once, the second closes for real. A lapsed license never sees
-// that ladder — it is not being asked for the first time. Inside the guided
-// first run (SPEC-127 D9, `guided == true`) ⑥/⑦ carry no ✕ at all — ⑧ is the
-// corridor's only door.
+// Pressing close on ⑧ closes: there is one price and no lower offer behind
+// it (the win-back rung is retired — design v2 pricing, 2026-11-02). Inside
+// the guided first run (SPEC-127 D9, `guided == true`) ⑥/⑦ carry no ✕ at
+// all — ⑧ is the corridor's only door.
 
 /// Paywall.tsx's internal `ask` state (Paywall.tsx:170).
 enum AskStage: Equatable {
@@ -177,18 +176,13 @@ final class AskMachine: ObservableObject {
         return [2, 1].filter { $0 < quote.trialDays }
     }
 
-    /// Which rung this ask quotes (reinstating the win-back rung the
-    /// owner removed 2026-08-11 — audit F13, owner ask 2026-08-16). Armed
-    /// renders the REAL `discount_trial` terms from the live quote — never
-    /// a locally computed price — and only while the offer is genuinely
-    /// lower and this license is being asked for the first time (a lapsed
-    /// license never sees the ladder; the paused screen quotes full).
-    var offerRung: Rung {
-        guard winback.state == .armed, !paused, let quote,
-            LadderLogic.hasLowerOffer(quote: quote, locale: locale)
-        else { return .full }
-        return .discountTrial
-    }
+    /// Which rung this ask quotes: always the full price. The win-back rung
+    /// (✕ → a lower "last offer") is retired: it taught people the full
+    /// price is for whoever doesn't close the window, and its "last offer"
+    /// claim couldn't be kept — a reinstall showed it again (design v2,
+    /// pricing decision, 2026-11-02). A state armed by an older version
+    /// is ignored the same way.
+    var offerRung: Rung { .full }
 
     /// The one rung being purchased. Public: the screens chunk renders this
     /// directly (OfferCard's `copy` prop).
@@ -231,107 +225,26 @@ final class AskMachine: ObservableObject {
         }
     }
 
-    /// The ✕, and the win-back rung's first trigger (the owner's
-    /// 2026-08-16 ask reverses their own 2026-08-11 ladder removal). While
-    /// the ladder is INTACT and this ask could honestly render the lower
-    /// offer right now — first-time ask (not paused, not active) with a
-    /// quote whose discount is genuinely lower — the first ✕ arms the
-    /// once-per-install rung and the paywall's next render quotes the real
-    /// `discount_trial` terms instead of closing. Every other ✕ closes for
-    /// real: the second press while armed, any press once spent, the paused
-    /// screen (never asked twice), and a paywall with nothing lower to show
-    /// (arming there would eat the buyer's exit for no offer).
+    /// The ✕ closes the paywall — there is no lower offer behind it.
     ///
-    /// INERT WHILE A CHECKOUT IS IN FLIGHT OR LIVE (1.3.3): the same harm
-    /// `checkoutAbandoned(_:)` guards against has a second door here. A
-    /// press of the money button is on the wire for 0.5–3s (the license
-    /// pre-read plus the daemon → worker → Stripe round trip) with the
-    /// screen still showing; a ✕ inside that gap used to arm, repaint the
-    /// screen at the lower price, and then the full-price sheet the press
-    /// was building landed on top of it — a stale label behind a live
-    /// sheet again. So while any press is in flight anywhere on the install
-    /// (`WinbackModel.checkoutsInFlight`, the same install-wide count the
-    /// decider checks), or this ask's sheet is live, the ✕ does nothing at
-    /// all: it neither arms nor dismisses — the sheet about to present (or
-    /// already up) owns the next decision, and its Cancel bar is the exit.
-    /// The price screen disables the ✕ on the same terms (`closeEnabled`)
-    /// so the press cannot happen through the UI; this guard is the belt for
-    /// every other caller.
-    ///
-    /// DISMISSES WITHOUT ARMING WHILE A POST-CLOSE DECISION IS PENDING
-    /// (1.3.3): for ~10s after a sheet closes, `PostCheckoutReload.run` is
-    /// still finding out whether that checkout was paid or abandoned —
-    /// `license.active` lags a paying buyer's activation push, and the
-    /// buyer left through the same Cancel an abandoner uses. A ✕ in that
-    /// window used to arm at once, painting the lower offer over a price
-    /// they may just have paid. Now it only dismisses; the decider decides
-    /// on the shared ladder (an abandoner still gets the offer, on the
-    /// next open), and `noteActivated` spends it for a buyer.
+    /// INERT WHILE A CHECKOUT IS IN FLIGHT OR LIVE: a press of the money
+    /// button is on the wire for 0.5–3s (license pre-read, daemon → worker
+    /// → Stripe) with the screen still showing, and a live sheet owns the
+    /// next decision — its Cancel bar is the exit. The price screen
+    /// disables the ✕ on the same terms (`closeEnabled`); this guard is the
+    /// belt for every other caller.
     func close() {
         guard closeEnabled else { return }
-        // Never arm while the checkout is open in the BROWSER (1.3.4): the ✕
-        // is dismiss-only there — that surface outlives the paywall, and the
-        // verdict on it belongs to the daemon's checkout_outcome, not a UI
-        // close (owner decision 2026-08-27; the belt for `decisionsPending`,
-        // which the running `CheckoutDecider.watch` already holds up).
-        if winback.decisionsPending == 0, !browserOpen, winback.state == .intact, !paused, !license.active,
-            let quote, LadderLogic.hasLowerOffer(quote: quote, locale: locale)
-        {
-            winback.arm()
-            // Land on ⑧ so the NEXT render IS the discounted terms — the
-            // wave's own line. NOT the web ladder's ask-first order, which
-            // parked a ⑥/⑦ decline on the amount-less reminder question so
-            // the buyer could ✕ out without ever seeing the offer
-            // (adversarial review F3). An unanswered reminder stays honest
-            // on ⑧: its footer offers "Choose the reminder day" and
-            // `pressCheckout` still redirects to the question rather than
-            // posting an assumed value.
-            //
-            // A trial too short for a reminder question (remindOffsets
-            // empty) is pre-answered here the same unilateral way
-            // askReminder() answers it — otherwise the CTA's redirect
-            // would re-run askReminder into this SAME screen and the
-            // first press of the money button would visibly do nothing
-            // (review delta P2: the dead press on a 1-day trial).
-            if remindOffsets.isEmpty, remindDays == nil { remindDays = 1 }
-            stage = .price
-            return
-        }
         onDismiss()
     }
 
-    /// The win-back rung's second trigger: the checkout sheet was
-    /// dismissed and the post-close license reload (PostCheckoutReload —
-    /// the decider, re-read across the daemon's activation-poll window)
-    /// ended still inactive. Same guards as the first ✕ (adversarial
-    /// review F2): paused never arms (a lapsed license abandoning a
-    /// trial-restart checkout is not being asked for the first time), and
-    /// without a quote whose discount is genuinely lower there is no offer
-    /// to arm — arming invisibly would burn the once-per-install rung with
-    /// nothing shown, then surface "the last offer" on a later first
-    /// render nobody declined. By decision time the post-close quote
-    /// refetch has landed back in `quote`, so this reads current terms.
-    ///
-    /// IDENTITY-GUARDED (before 1.3.3 the decider had no notion of which
-    /// checkout it was deciding for): it is a detached Task that reports
-    /// ~10s after the sheet closed, and by then the buyer may have pressed
-    /// the money button again — on this ask or on a fresh one
-    /// (`openPaywall` builds a machine per open; all share `winback`) — a NEWER
-    /// full-price session mid-flight or live in a new sheet, or already
-    /// closed with its own decider still inside its window. Arming here
-    /// would repaint a struck-through "lower price" behind that live sheet
-    /// (Stripe charges what its sheet says; the app's label goes stale), or
-    /// pre-empt the newer decider before its activation window has run. So
-    /// the verdict is accepted only while `closed` is still the newest
-    /// checkout event on the whole install (`WinbackModel.isNewestCheckout`
-    /// — every press and every handoff, on any ask, is an event), while no
-    /// press is in flight anywhere on the install
-    /// (`WinbackModel.checkoutsInFlight` — an EARLIER press still creating
-    /// its session is not a later event, so the identity leg alone would
-    /// let a later sheet's verdict arm over it), and while THIS ask has no
-    /// sheet live. That last leg is implied by the identity leg (a live
-    /// handoff, here or on another ask, is a later event than any closed
-    /// one) and stays explicit as the moment-of-harm fact.
+    /// The abandon verdict on a closed checkout (PostCheckoutReload — the
+    /// decider, ~10s after the sheet closed): it ends the browser handoff
+    /// this machine is narrating, so "finish in your browser" never outlives
+    /// the verdict. IDENTITY-GUARDED: accepted only while `closed` is still
+    /// the newest checkout event on the install, no press is in flight
+    /// anywhere, and this ask has no sheet live — a newer session owns the
+    /// screen otherwise.
     func checkoutAbandoned(_ closed: CheckoutIdentity) {
         guard winback.isNewestCheckout(closed), winback.checkoutsInFlight == 0,
             handoffURL == nil || browserOpen
@@ -348,10 +261,6 @@ final class AskMachine: ObservableObject {
             browserOpen = false
             liveCheckout = nil
         }
-        guard !paused, !license.active, let quote,
-            LadderLogic.hasLowerOffer(quote: quote, locale: locale)
-        else { return }
-        winback.arm()
     }
 
     /// Whether this ask's fallback SHEET currently owns the payment surface

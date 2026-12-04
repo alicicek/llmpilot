@@ -10,20 +10,19 @@ import Foundation
 /// either side is a one-line diff, not a silent drift.
 enum StatuslineEditorCopy {
     static func unreadable(_ err: String) -> String {
-        "statusline.json is unreadable — showing defaults. \(err)"
+        "Your status line settings couldn't be read — showing the default. \(err)"
     }
-    static let unreachable = "Editor unreachable — daemon not running or too old."
-    static let saveFailed = "Save failed — the daemon didn't take it."
+    static let unreachable = "The editor can't load while llmpilot isn't watching. Start it from the menu bar."
+    static let saveFailed = "That change didn't save. Try again."
     static let previewFailed = "Preview failed."
     static let applied = "Applied — your line updates on its next refresh."
 
     static let offlinePrefix =
-        "Statusline editing needs the daemon — the preview is rendered by it, the same code that " +
-        "prints your terminal line. Start it: "
-    static let offlineCommand = "llmpilot daemon run"
+        "Editing needs llmpilot watching — the preview is drawn by the same code that " +
+        "prints the line in Claude Code. Start it from the menu bar."
 
     static let previewHelper =
-        "Rendered by the daemon's real renderer. Claude Code cuts a row that's too wide with “…” — " +
+        "Drawn by the same code that prints the line in Claude Code, which cuts a row that's too wide with “…” — " +
         "so does this. Session fields (model, dir, cost) show sample values."
     /// The line above the preview box, split around the column count so
     /// the view can set the number in tabular numerals.
@@ -34,7 +33,7 @@ enum StatuslineEditorCopy {
             ? ("At the width Claude Code last reported: ", " columns.")
             : ("Claude Code hasn't reported its width yet — previewing at ", " columns.")
     }
-    static func previewLabel(columns: Int) -> String { "Statusline preview, \(columns) columns" }
+    static func previewLabel(columns: Int) -> String { "Status line preview, \(columns) columns" }
     static let renderingPlaceholder = "rendering…"
 
     static let emptyLine = "Empty line — drag a segment up from the tray."
@@ -51,22 +50,19 @@ enum StatuslineEditorCopy {
     static let moveRight = "Move right"
     static let addToLine = "Add to the line"
     static let done = "Done"
-    static let daemonBadge = "daemon"
+    /// Marks a segment drawn from llmpilot's own live data.
+    static let daemonBadge = "live"
     static let onLine = "on your line"
     static let offLine = "not on your line"
 
-    static let keptStatuslineTitle = "Kept statusline"
+    static let keptStatuslineTitle = "Kept status line"
     static let keptStatuslineMid = " — runs above the llmpilot line: "
     static func keptPreviewNote(_ command: String) -> String {
-        "(your kept statusline renders here: \(command))"
+        "(your kept status line shows here: \(command))"
     }
 
-    static let installHintPrefix = "Not wired into Claude Code yet? Run "
-    static let installHintCommand = "llmpilot statusline install"
-    static let installHintSuffix = " — an existing statusline is kept unless you say otherwise."
-
-    static let applyButton = "Apply changes"
-    static let discardButton = "Discard changes"
+    static let applyButton = "Apply Changes"
+    static let discardButton = "Discard Changes"
 }
 
 extension JSONValue {

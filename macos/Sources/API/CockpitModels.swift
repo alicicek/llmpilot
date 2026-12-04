@@ -580,11 +580,14 @@ struct WindowPlanRequest: Encodable {
     var accountID: String
     var rolling: Bool
     var nextAt: String?
+    /// Rolling through the night too (off: working hours, 09:00–20:00).
+    var allDay: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case rolling
         case accountID = "account_id"
         case nextAt = "next_at"
+        case allDay = "all_day"
     }
 }
 
@@ -636,12 +639,20 @@ struct CockpitAutopilotConfig: Codable, Equatable {
     /// the FULL config (server-side full replace), so a field this model
     /// didn't know would be silently WIPED by any Settings toggle.
     var runwayMinutes: Int? = nil
+    /// A pause in progress (pilotapi.AutopilotConfig.PausedUntil). Carried
+    /// for the same full-replace reason: without it, any Settings toggle
+    /// cancelled a pause the user set from the popover.
+    var pausedUntil: Date? = nil
+    /// Use expiring quota first; nil means on (the default).
+    var preferExpiring: Bool? = nil
 
     enum CodingKeys: String, CodingKey {
         case disabled
         case thresholdPercent = "threshold_percent"
         case cooldownMinutes = "cooldown_minutes"
         case runwayMinutes = "runway_minutes"
+        case pausedUntil = "paused_until"
+        case preferExpiring = "prefer_expiring"
     }
 }
 

@@ -12,7 +12,12 @@ final class FleetCopyTests: XCTestCase {
         for terminal in ["`claude`", "log in with", "terminal", "reopen this menu"] {
             XCTAssertFalse(lower.contains(terminal), "the popover must not route sign-in through the terminal: \(terminal)")
         }
-        XCTAssertTrue(FleetCopy.watchedLane.hasPrefix("Watched — "), "one word for the lane state, on every surface")
-        XCTAssertFalse(FleetCopy.watchedLane.lowercased().contains("config dir"), "internal vocabulary stays internal")
+        // The lane carries the "Watched" tag itself; this line explains it in
+        // the glossary's words, never the retired ones.
+        let watched = FleetCopy.watchedLane.lowercased()
+        XCTAssertTrue(watched.contains("own folder"))
+        for retired in ["config dir", "pinned", "watch-only", "fleet"] {
+            XCTAssertFalse(watched.contains(retired), "glossary: never say \(retired)")
+        }
     }
 }

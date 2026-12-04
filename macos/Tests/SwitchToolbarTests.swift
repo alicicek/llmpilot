@@ -57,4 +57,23 @@ final class SwitchToolbarTests: XCTestCase {
         XCTAssertEqual(model.lastError, "cooldown active",
                        "the same error on a retry must surface again after dismissal")
     }
+
+    // MARK: - view switch stays put
+
+    /// The Today/Week switch is centered on the row, so the title changing
+    /// width ("Today" vs "This Week") cannot move it.
+    func testViewSwitchHoldsStillWhenTheTitleChangesWidth() {
+        let today = CenteredMiddleLayout.middleX(minX: 0, maxX: 1148, lead: 50, middle: 150, trail: 390, spacing: 10)
+        let week = CenteredMiddleLayout.middleX(minX: 0, maxX: 1148, lead: 88, middle: 150, trail: 390, spacing: 10)
+        XCTAssertEqual(today, 499)
+        XCTAssertEqual(week, today)
+    }
+
+    /// A row too narrow to center the switch slides it left of the
+    /// controls instead of overlapping them; a squeeze from both sides
+    /// keeps it clear of the title.
+    func testViewSwitchSlidesInsteadOfOverlapping() {
+        XCTAssertEqual(CenteredMiddleLayout.middleX(minX: 0, maxX: 968, lead: 50, middle: 150, trail: 540, spacing: 10), 268)
+        XCTAssertEqual(CenteredMiddleLayout.middleX(minX: 0, maxX: 400, lead: 88, middle: 150, trail: 300, spacing: 10), 98)
+    }
 }

@@ -236,8 +236,8 @@ func TestStatuslineSegmentsServesRegistryAndPresets(t *testing.T) {
 	if len(doc.Segments) < 10 {
 		t.Errorf("registry looks truncated: %d segments", len(doc.Segments))
 	}
-	if len(doc.Presets) != 3 {
-		t.Errorf("want 3 presets, got %d", len(doc.Presets))
+	if len(doc.Presets) != 4 {
+		t.Errorf("want 4 presets, got %d", len(doc.Presets))
 	}
 	ids := map[string]bool{}
 	for _, s := range doc.Segments {

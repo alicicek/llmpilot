@@ -1,24 +1,31 @@
 # llmpilot.dev — landing site
 
-Static marketing page for llmpilot. Astro (islands architecture) with the
-cockpit's design tokens; the interactive statusline, install tabs, copy chip,
-and demo overlay are client-hydrated React islands with Motion.
+Static marketing site for llmpilot: the home page plus four small pages the
+app and its emails link to (404, recovery, checkout confirmed, checkout
+cancelled).
 
-## Stack (verified latest stable, as-of 2026-07-12)
+## Stack
 
-- **Astro 7.0.7** — static output (`output: "static"`), no SSR adapter. Deploys
-  to **Cloudflare Workers (Static Assets)** — Cloudflare's and Astro's
-  recommended path for new sites (`wrangler.jsonc` → `assets.directory: ./dist`).
-- **Tailwind 4.3.2** via `@tailwindcss/vite` — utilities bound to the design
-  tokens in `src/styles/global.css` (`@theme inline`). Matches `web/`'s Tailwind.
-- **React 19.2.7 + @astrojs/react 6.0.1** — islands only (`client:visible`).
-- **shadcn/ui convention** — `radix-ui` primitives + `cn()` (`src/lib/utils.ts`),
-  themed to llmpilot tokens (not shadcn defaults). Used for Button + install Tabs.
-- **Motion 12.42.2** — the statusline `Reorder` (drag) + demo overlay fade.
+- **Astro 7** — static output, no SSR adapter. Deploys to **Cloudflare Workers
+  (Static Assets)** (`wrangler.jsonc` → `assets.directory: ./dist`).
+- **Tailwind 4** via `@tailwindcss/vite`, bound to the tokens in
+  `src/styles/global.css` (`@theme inline`). Most styling is plain scoped CSS
+  in each `.astro` file.
+- **React 19** for two small islands only (`client:visible`): the live price
+  (`ProPricing`) and the copy-command chip (`CommandChip`).
 - **@astrojs/sitemap** — `sitemap-index.xml` at build.
 
-Design tokens are the cockpit's `-dark` twins verbatim (`src/styles/tokens.css`),
-— one source of truth, no drift with the app.
+## Look
+
+Warm paper (`#f7f5f1`), one typeface (Inter, self-hosted from `public/fonts`,
+with its tailed lowercase l switched on so the name never reads "IImpilot"),
+and a framed column drawn with hairlines: every band is a full-width
+`<section class="band">` whose bottom rule crosses the viewport, with a centred
+`.frame` carrying the left and right rules (`Band.astro`). Depth comes from
+fills and hairlines; there are no shadows. Light only.
+
+The two scenic photographs in `src/assets/` are original images made for
+llmpilot; Astro resizes them to AVIF and WebP at build.
 
 ## Develop
 
@@ -29,44 +36,39 @@ pnpm build      # → dist/  (static)
 pnpm preview    # serve the built dist/
 ```
 
-Type-check note: `pnpm check` currently fails on a `@astrojs/language-server`
-+ TypeScript 7 incompatibility (a tooling bug, not a code error) — `astro build`
-generates types fine, and `tsc` on the islands passes clean.
+`pnpm check` currently fails on an `@astrojs/language-server` + TypeScript 7
+incompatibility (a tooling bug, not a code error); `astro build` type-checks
+the pages it compiles.
+
+The price shows its built-in fallback on localhost: the pricing API only
+answers `https://llmpilot.dev`.
+
+The social card (`public/og.jpg`, 1200×630) is a screenshot of
+`scripts/og-card.html`; the comment at the top of that file says how.
 
 ## Deploy (Cloudflare Workers — Static Assets)
 
 Live at **https://llmpilot.dev** (and `www`), served by the `llmpilot-site`
 Worker (assets-only, `dist/`). The separate `llmpilot-api` Worker serves the
-money API — this page does not touch it. Deploy from THIS machine (not hosted
-CI, per the local-first release rule):
+money API; this site only reads its public price quote. Deploy from a
+maintainer's machine, not hosted CI:
 
 ```sh
 pnpm build
 wrangler deploy          # reads wrangler.jsonc → uploads dist/ as static assets
 ```
 
-The custom domains `llmpilot.dev` + `www.llmpilot.dev` are already bound to the
-`llmpilot-site` Worker; `wrangler deploy` publishes a new version to them
-immediately. Preview any version at `llmpilot-site.<subdomain>.workers.dev`.
-(Migrated from Cloudflare Pages → Workers Static Assets on 2026-07-12, matching
-Cloudflare's and Astro's current recommendation for new static sites.)
-
 ## Content laws (bind every edit)
 
-- REAL numbers only — every digit traces to a masked fixture screenshot or a
-  verifiable fact. No invented stats, counts, testimonials, or prices.
-- Product imagery only from `public/assets/product/` (masked demo accounts).
-  The full cockpit-history PNG was deliberately removed — its Projects card
-  named a real sibling repo. Only the cropped burn-rate card ships.
-- Voice: dispatcher register; sentence case; no "!";
-  "switched" not "rotated"; banned-word list). Color is meaning, one gradient
-  budget (zero CSS gradients here), one typeface, tabular numerals, rotation 0°.
-- The hero demo slot stays an honest empty frame until the real recording
-  exists (HyperFrames later). Never a screenshot posing as video.
-
-## Still TODO before launch (W9/W10)
-
-- `install.sh` at the site root (curl tab references it — marked "at launch").
-- npm publish (npm tab — marked "at launch").
-- Wire the Pro CTA to the `llmpilot-api` checkout when monetization goes live.
-- Re-shoot product screenshots at retina if desired (current are 1×).
+- Every claim is something the shipped app does. No invented numbers, users,
+  testimonials, logos or prices. Estimates carry "≈"; anything paid is marked
+  as the autopilot, paid once.
+- Product pictures show demo accounts only (kai, rin, mara, theo), never a
+  real account, project name or money figure.
+- Plain words. A stranger who uses Claude Code must understand each line
+  without knowing llmpilot's vocabulary. Sentence case, no exclamation marks,
+  "switched" not "rotated".
+- The recovery page validates its token before showing it; the checkout pages
+  never call the API. Restyle them freely, but keep their scripts as they are.
+- No analytics, no third-party requests: fonts and images are served from this
+  site.

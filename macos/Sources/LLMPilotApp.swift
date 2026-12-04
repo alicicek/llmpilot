@@ -5,19 +5,24 @@ import Sparkle
 struct LLMPilotApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model: FleetViewModel
+    @StateObject private var spend: SpendModel
     private let updater: SPUStandardUpdaterController
-    /// Real UNUserNotificationCenter delivery for a connected app (chunk 5B)
-    /// — the daemon's osascript banner is now the headless-CLI fallback,
-    /// used only when this client (or no app at all) isn't listening.
+    /// Real UNUserNotificationCenter delivery: the daemon sends every notice
+    /// here, and with no app listening it stays silent.
     private let noticeClient: NoticeClient
 
     init() {
         // Hosted unit tests must not kick off Sparkle's update machinery.
         let testing = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !testing {
+            DaemonSession.purgeOldCache()
+        }
         updater = SPUStandardUpdaterController(
             startingUpdater: !testing, updaterDelegate: nil, userDriverDelegate: nil)
         let model = FleetViewModel(api: HTTPDaemonClient(), autostart: !testing)
         _model = StateObject(wrappedValue: model)
+        let spend = SpendModel(api: HTTPDaemonClient(), cache: testing ? nil : .standard)
+        _spend = StateObject(wrappedValue: spend)
         // Same autostart gate as FleetViewModel: hosted unit tests must
         // never open a real SSE connection to whatever daemon happens to be
         // reachable. Under the e2e sandbox (LLMPILOT_TEST=1, not XCTest)
@@ -35,6 +40,10 @@ struct LLMPilotApp: App {
         // successful claim (RecoveryLink.swift); hosted tests never wire it.
         if !testing {
             RecoveryLinkHandler.shared.fleet = model
+            AppMenuTarget.shared.fleet = model
+            NoticeDelegate.shared.onAction = { [weak model] action, target in
+                model?.handleNoticeAction(action, target: target)
+            }
         }
         // e2e seam: redundant by default since the chunk 6A cutover (the
         // native window is now what FleetViewModel's own first-launch
@@ -51,7 +60,7 @@ struct LLMPilotApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarView(model: model, checkForUpdates: { [updater] in
+            MenuBarView(model: model, spend: spend, checkForUpdates: { [updater] in
                 updater.checkForUpdates(nil)
             })
         } label: {
@@ -104,10 +113,22 @@ enum AppMainMenu {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        let settings = appMenu.addItem(withTitle: "Settings…",
+                                       action: #selector(AppMenuTarget.openSettings(_:)), keyEquivalent: ",")
+        settings.target = AppMenuTarget.shared
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit llmpilot",
                         action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
+
+        let fileItem = NSMenuItem()
+        let file = NSMenu(title: "File")
+        let add = file.addItem(withTitle: "Add Account…",
+                               action: #selector(AppMenuTarget.addAccount(_:)), keyEquivalent: "n")
+        add.target = AppMenuTarget.shared
+        fileItem.submenu = file
+        main.addItem(fileItem)
 
         let editItem = NSMenuItem()
         let edit = NSMenu(title: "Edit")
@@ -132,5 +153,22 @@ enum AppMainMenu {
         main.addItem(windowItem)
 
         NSApp.mainMenu = main
+    }
+}
+
+/// The app menus' actions. Settings and Add Account live in the menus, the
+/// way Mac apps do it; both go through the same paths as their buttons.
+@MainActor
+final class AppMenuTarget: NSObject {
+    static let shared = AppMenuTarget()
+    weak var fleet: FleetViewModel?
+
+    @objc func openSettings(_ sender: Any?) {
+        guard let fleet else { return }
+        SettingsWindowController.shared.open(fleet: fleet)
+    }
+
+    @objc func addAccount(_ sender: Any?) {
+        LoginWindowController.shared.open()
     }
 }

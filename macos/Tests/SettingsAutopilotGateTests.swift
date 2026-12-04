@@ -18,7 +18,7 @@ final class SettingsAutopilotGateTests: XCTestCase {
 
     /// The OFFER only where it can be honoured: a source build (available
     /// false) answers 501 to quote and checkout, and a nil licence has no
-    /// paywall to open — neither gets a "Turn on the autopilot" button.
+    /// paywall to open — neither gets a "Turn On the Autopilot" button.
     func testAutoSwitchOfferOnlyWhereTheLicenceSurfaceExists() {
         XCTAssertFalse(SettingsSheet.autopilotOfferable(license: nil))
         XCTAssertFalse(SettingsSheet.autopilotOfferable(license: license(status: "unavailable", active: false, available: false)))
