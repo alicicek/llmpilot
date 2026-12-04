@@ -30,5 +30,5 @@ func NotAvailable(feature string) error {
 // NotLicensed is the honest pause for an official build whose signed trial
 // expired, whose purchase was revoked, or which has no entitlement yet.
 func NotLicensed(feature string) error {
-	return fmt.Errorf("%s is paused because this app has no current llmpilot Pro entitlement — open Settings → License to activate or recover it: %w", feature, ErrNotLicensed)
+	return fmt.Errorf("%s is paused because this app has no current llmpilot Pro entitlement — open Settings → Pro to activate or recover it: %w", feature, ErrNotLicensed)
 }

@@ -115,10 +115,8 @@ scheduling, and waking the Mac for scheduled starts. It starts with a 4-day
 free trial; checkout takes a card up front and opens in your browser (Stripe's
 hosted page). When the trial ends you are charged once — £9.99 / $12.99 — and
 never again; it is not a subscription. Cancel the trial in the app's Settings
-before then and nothing is charged. Press ✕ on the price screen, or back out
-of checkout, and it switches to one lower offer — £5.99 / $7.99, same trial.
-That happens once per install, and the lower price then stays on offer until
-you buy.
+before then and nothing is charged. The price is the same for everyone:
+closing the price screen just closes it.
 
 Official signed builds include Pro; builds you compile from source are the free
 app. The split is stated here on day one so nothing gets pulled out from under

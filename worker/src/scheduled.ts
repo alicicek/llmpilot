@@ -89,7 +89,7 @@ export async function runReminderSweep(env: WorkerEnv, now: Date): Promise<numbe
         `Your llmpilot Pro trial ends ${when.toUTCString()}.`,
         `${amountLine} will be charged then — once, never again. llmpilot Pro is a lifetime license.`,
         "",
-        "To cancel before the charge: open llmpilot → Settings → License → Cancel trial. One click, no questions.",
+        "To cancel before the charge: open llmpilot → Settings → Pro → Cancel trial (before version 1.9: Settings → License). No questions.",
         "",
         "Questions or a refund, any time: support@llmpilot.dev",
       ].join("\n"),

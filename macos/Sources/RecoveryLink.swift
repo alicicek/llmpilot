@@ -167,7 +167,7 @@ final class RecoveryLinkHandler {
                 break
             }
         }
-        return "This recovery link is invalid or expired. Request a fresh one from Settings → License → Restore by email."
+        return "This recovery link is invalid or expired. Request a fresh one from Settings → Pro → Restore by email."
     }
 
     /// The production consent dialog. Non-oracle: it reveals nothing about

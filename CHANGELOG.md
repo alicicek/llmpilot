@@ -6,31 +6,112 @@ All notable user-facing changes to llmpilot. The format follows
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-04
+
+One answer on every surface. The menu bar, the cockpit and the status
+line now say the same thing about when Claude will stop and what happens
+next, and the menu bar lists every limit on every account. **Offer
+change:** the lower "last offer" price (£5.99 / $7.99) is retired; the
+price is £9.99 / $12.99 for everyone, including installs that were shown
+the lower one. The trial is still 4 days and nothing about your accounts'
+data changes. **Needs macOS 14** (was 13): a Mac on macOS 13 stays on
+1.7.1. There is no 1.8.
+
 ### Added
 
-- **Every limit, on every account.** The menu bar now lists each limit
-  the account you're on has (5-hour when the account has one, Weekly,
-  and each model's, such as Fable) with how much is used and when it
-  resets. Your other accounts show their limits too, with the email
-  under the name, so two accounts with the same name are easy to tell
-  apart.
+- **One answer everywhere.** llmpilot works out one of five states
+  (you'll last, a switch is coming, it needs you, you're stopped, it
+  isn't watching) and words it once. The menu bar icon, its window, the
+  cockpit's Today view and the status line all show that same line:
+  "Lasts until it resets", "Runs out tonight ≈ 21:00", "Switching to
+  theo in ≈ 25 min".
+- **Every limit, on every account.** The menu bar lists each limit the
+  account you're on has (5-hour when the account has one, Weekly, and
+  each model's, such as Fable) with how much is used and when it resets.
+  Your other accounts show their limits too, with the email under the
+  name, so two accounts with the same name are easy to tell apart.
 - **Rename an account.** Point at an account in the menu bar and click
   the pencil, or right-click and choose Rename. The email stays under
   the new name. Clear the name to get the default back.
+- **Switches you can see coming, hold, and undo.** A planned switch is
+  announced up to 30 minutes ahead. Hold skips it; Switch Back undoes a
+  switch for 10 minutes after (also `llmpilot switch back`). A pause
+  always has an end.
+- **What your use is worth.** The menu bar shows what your Claude Code
+  use on this Mac would cost at API list prices, today and over the last
+  7 days, and that week against what your plans cost. With usage credits
+  on, it also shows what Claude has charged past the plan this month.
+- **Week view.** Each account's week as daily bars of its weekly limit,
+  where 100% lands at this pace, which account's quota expires soonest,
+  and a daily budget.
+- **Track record.** History opens with what the autopilot did this week,
+  misses included, and "tokens per 1% of a limit" against your own
+  normal, so a quiet change to Anthropic's limits shows up.
+- **Account inspector.** Click an account in the cockpit (or ⌥⌘I) for
+  every limit and every action in one place.
+- **A real Settings window.** ⌘, from anywhere, with General, Autopilot,
+  Status Line and Pro panes, including how early the autopilot switches.
+- **When the menu bar icon is hidden, the cockpit says so** and opens
+  macOS's Menu Bar settings in one click.
 
 ### Changed
 
+- **Four kinds of notification, and nothing else.** A heads-up when a
+  limit is coming and nothing will move you; a note when you're at a
+  limit; a quiet receipt when the autopilot switches you; and one notice
+  a day for a problem only you can fix. Each has one button that fixes
+  it. Percentage alerts (75%, 90%) are gone, and there is no banner
+  while llmpilot is in front.
+- **The status line is the same answer, in at most 40 columns:**
+  "rin → theo ≈ 15:32", "rin · wall ≈ 15:40 · theo ready". It no longer
+  shows an email. The old line stays as a preset if you chose it.
+- **The menu bar icon is one ring that macOS tints itself.** Its shape
+  changes with the state, so it reads without colour, and VoiceOver
+  reads the answer aloud. The four-way icon picker is gone.
+- **The cockpit opens on Today**, with the same headline as the menu
+  bar, then one line and one meter per account. Health shows nothing
+  when all is well.
+- **The autopilot uses quota that expires soonest first.** Among
+  accounts with room it picks the one whose weekly limit resets first.
+  "Keep it rolling" keeps to working hours (09:00–20:00) unless an
+  account is set to run through the night.
+- **Weekly forecasts follow the hours you work.** They spread the week's
+  pace over your usual hours, from four weeks of local Claude Code logs
+  (token counts per hour only), instead of assuming even use around the
+  clock.
+- **A limit that has reset says so.** For an account llmpilot hasn't
+  been able to read for a while, a limit whose reset time has passed
+  reads "reset" instead of the last percentage it saw, days old.
 - **History opens at once.** The charts you saw last stay on screen when
   you close and reopen the window, or relaunch the app, and refresh
   quietly behind; each range you've opened (Today, 7d, 30d, 1y) is kept.
   The very first load shows the cards' outline instead of "Loading
-  history…".
-- **A limit that has reset says so.** For an account llmpilot hasn't
-  been able to read for a while, a limit whose reset time has passed
-  now reads "reset" instead of the last percentage it saw, days old.
+  history…". History is always shown now, not folded away.
+- **Plain words.** The app says "not watching" and offers Start Watching
+  instead of naming a "daemon" or sending you to Terminal. Buttons use
+  Title Case like the rest of the Mac.
+- **The README and FAQ quote Anthropic's current terms** (as of
+  2 November 2026) and say what llmpilot stores.
+
+### Removed
+
+- **The lower "last offer" price.** Closing the price screen used to
+  show £5.99 / $7.99 as a last offer. The close button now just closes.
 
 ### Fixed
 
+- **Turning the autopilot off in Settings works at once.** It used to do
+  nothing until the background helper restarted.
+- **Notifications you denied stay denied.** llmpilot used to fall back
+  to a banner that appeared to come from Script Editor.
+- **The price screen no longer says a renewal is cancelled** for a
+  one-time charge that never renews, or that cancelling "takes one
+  click". It says nothing renews and where to cancel.
+- **The trial-ended screen counts the autopilot's switches.** It always
+  read zero.
+- **Changing a setting no longer cancels a pause.**
+- **Nothing llmpilot's background helper answers is kept in an HTTP
+  cache on disk** any more.
 - **History no longer re-reads long sessions from the start.** A live
   Claude Code session's log only grows, but every History load read all
   of it again — about 50 seconds with a few big sessions running. Big
@@ -918,6 +999,7 @@ Initial public release: live usage for every account, lock-first switching,
 window scheduling, the cockpit, the menu bar app, the statusline, and the
 one-time Pro autopilot.
 
+[1.9.0]: https://github.com/alicicek/llmpilot/compare/v1.7.1...v1.9.0
 [1.6.0]: https://github.com/alicicek/llmpilot/compare/v1.5.2...v1.6.0
 [1.5.2]: https://github.com/alicicek/llmpilot/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/alicicek/llmpilot/compare/v1.5.0...v1.5.1

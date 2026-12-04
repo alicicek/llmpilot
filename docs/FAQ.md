@@ -57,11 +57,9 @@ once — £9.99 / $12.99 — and never again; it is not a subscription. A remind
 email arrives before the charge, and **Cancel trial** in the app's Settings
 stops it: the autopilot pauses and nothing is charged.
 
-Press ✕ on the price screen and it switches straight to one lower offer —
-£5.99 / $7.99, with the same 4-day trial; back out of checkout without paying
-and the price screen shows that offer from then on. It happens once per
-install, and the lower price stays on offer until you buy — there is no
-deadline on it.
+The price is the same for everyone. Closing the price screen just closes it;
+up to version 1.7.1 it showed one lower offer (£5.99 / $7.99) instead, and
+from 1.9.0 it no longer does.
 
 ## Will scheduled window starts work while my Mac is asleep?
 

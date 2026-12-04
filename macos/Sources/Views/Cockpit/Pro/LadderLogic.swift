@@ -338,7 +338,7 @@ enum LadderLogic {
             // local store lagged a purchase that already fulfilled — point
             // at the recovery that re-serves the existing grant, never at a
             // second checkout.
-            return "This Mac's license already has Pro. If it isn't showing, open Settings → License → Restore by email."
+            return "This Mac's license already has Pro. If it isn't showing, open Settings → Pro → Restore by email."
         default:
             return nil
         }
