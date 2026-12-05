@@ -87,12 +87,10 @@ final class PopoverLimitsTests: XCTestCase {
                                pointed: pointed, renaming: renaming)
             .background(Color(nsColor: NSColor(srgbRed: 0.137, green: 0.137, blue: 0.153, alpha: 1)))
             .preferredColorScheme(.dark)
-        let fit = NSHostingView(rootView: view).fittingSize
-        let window = AXTestSupport.host(view, size: fit)
+        let window = Self.settle(view)
         window.appearance = NSAppearance(named: .darkAqua)
         defer { window.orderOut(nil) }
         guard let content = window.contentView else { XCTFail("no content view"); return nil }
-        content.layoutSubtreeIfNeeded()
         guard let rep = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { XCTFail("no bitmap"); return nil }
         content.cacheDisplay(in: content.bounds, to: rep)
         XCTAssertGreaterThan(rep.pixelsHigh, 100, "\(name): the popover laid out to nothing")
@@ -268,6 +266,21 @@ final class PopoverLimitsTests: XCTestCase {
         XCTAssertNil(Self.textField(in: window.contentView))
     }
 
+    /// Hosts the popover, gives it a few turns of the run loop (the list
+    /// measures itself and may switch to a scroller), then fits the window
+    /// to what it settled on.
+    private static func settle<V: View>(_ view: V) -> NSWindow {
+        let window = AXTestSupport.host(view, size: NSSize(width: 340, height: 900))
+        guard let content = window.contentView else { return window }
+        for _ in 0..<10 {
+            content.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+        window.setContentSize(NSSize(width: 340, height: content.fittingSize.height))
+        content.layoutSubtreeIfNeeded()
+        return window
+    }
+
     private static func scrollView(in view: NSView?) -> NSScrollView? {
         guard let view else { return nil }
         if let scroll = view as? NSScrollView { return scroll }
@@ -287,6 +300,24 @@ final class PopoverLimitsTests: XCTestCase {
     }
 
     // MARK: - render
+
+    /// The menu bar window (MenuBarExtra's .window style) takes the
+    /// SMALLEST height the view accepts — measured on a real Mac, it matched
+    /// a zero-height proposal to the point (35 pt, the footer). A list that
+    /// can shrink in that measure opens as an empty window with only the
+    /// footer showing; the whole list must hold its height there.
+    func testThePopoverHoldsItsHeightWhenTheMenuBarSizesIt() async throws {
+        for (name, json) in [("weekly-only", Self.weeklyOnly), ("five-hour", Self.fiveHour)] {
+            let api = StubAPI()
+            api.stateResult = .success(try state(json))
+            let fleet = try await model(api)
+            let view = MenuBarView(model: fleet, spend: SpendModel(api: StubCockpitAPI()))
+            let smallest = NSHostingController(rootView: view).sizeThatFits(in: NSSize(width: 340, height: 0)).height
+            let whole = NSHostingView(rootView: view).fittingSize.height
+            XCTAssertGreaterThan(smallest, 200, "\(name): the window would open with only its footer")
+            XCTAssertEqual(smallest, whole, accuracy: 1, "\(name): the menu bar would cut the list short")
+        }
+    }
 
     func testWeeklyOnlyPopoverRenders() async throws {
         let api = StubAPI()
@@ -317,16 +348,17 @@ final class PopoverLimitsTests: XCTestCase {
         api.stateResult = .success(s)
         let fleet = try await model(api)
         mount(fleet, name: "popover-crowded")
-        // The cap is kept by scrolling, not by squeezing or cutting rows.
-        let view = MenuBarView(model: fleet, spend: SpendModel(api: StubCockpitAPI()))
-        let crowded = AXTestSupport.host(view, size: NSHostingView(rootView: view).fittingSize)
+        // The cap is kept by scrolling, not by squeezing or cutting rows, and
+        // the scroller holds the cap's height: one with no height of its own
+        // shrinks to nothing in the menu bar's window.
+        let crowded = Self.settle(MenuBarView(model: fleet, spend: SpendModel(api: StubCockpitAPI())))
         defer { crowded.orderOut(nil) }
-        XCTAssertNotNil(Self.scrollView(in: crowded.contentView), "a crowded list must scroll")
+        let scroller = try XCTUnwrap(Self.scrollView(in: crowded.contentView), "a crowded list must scroll")
+        XCTAssertEqual(scroller.frame.height, MenuBarView.listCap, accuracy: 1)
 
         api.stateResult = .success(try state(Self.weeklyOnly))
         try await fleet.refresh()
-        let small = MenuBarView(model: fleet, spend: SpendModel(api: StubCockpitAPI()))
-        let roomy = AXTestSupport.host(small, size: NSHostingView(rootView: small).fittingSize)
+        let roomy = Self.settle(MenuBarView(model: fleet, spend: SpendModel(api: StubCockpitAPI())))
         defer { roomy.orderOut(nil) }
         XCTAssertNil(Self.scrollView(in: roomy.contentView), "a list that fits must not sit in a scroller")
     }

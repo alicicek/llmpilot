@@ -29,6 +29,8 @@ struct MenuBarView: View {
     /// text typed so far.
     @State private var renaming: String?
     @State private var renameDraft = ""
+    /// The list's own height, as last laid out (nil before the first layout).
+    @State private var listHeight: CGFloat?
 
     static let maxRows = 4
 
@@ -47,12 +49,7 @@ struct MenuBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Many accounts with many limits can outgrow the screen: the
-            // list scrolls then, and only then.
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-            }
+            list
             if let err = model.lastError, model.status == .live {
                 Text(err)
                     .font(.system(size: 11))
@@ -66,7 +63,6 @@ struct MenuBarView: View {
             footer
         }
         .frame(width: 340)
-        .frame(maxHeight: 640)
         .focusable()
         .focused($keyboardFocus)
         .focusEffectDisabled()
@@ -106,6 +102,30 @@ struct MenuBarView: View {
     }
 
     // MARK: - content
+
+    /// The tallest the list gets before it scrolls; the footer sits below.
+    static let listCap: CGFloat = 560
+
+    /// Many accounts with many limits can outgrow the screen: the list
+    /// scrolls then, and only then. The menu bar sizes its window to the
+    /// SMALLEST height the view accepts, and a scroller with no height of
+    /// its own shrinks to nothing there: the window opened with only the
+    /// footer. So the list stays a plain stack, measured, and becomes a
+    /// scroller of a fixed height only once it is taller than the cap.
+    @ViewBuilder private var list: some View {
+        if let height = listHeight, height > Self.listCap {
+            ScrollView { measuredContent }
+                .frame(height: Self.listCap)
+        } else {
+            measuredContent
+        }
+    }
+
+    private var measuredContent: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { listHeight = $0 }
+    }
 
     @ViewBuilder private var content: some View {
         switch model.status {
